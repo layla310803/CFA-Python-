@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regression with statsmodels · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="13-regression">
+<main>
+<div class="kicker">Lesson 13 · Part 2</div>
+<h1>Regression with statsmodels</h1>
+<p class="lede">Level II Quantitative Methods is mostly about regression: estimating it, reading the output, testing hypotheses and checking the assumptions. statsmodels prints the same regression table you see in the curriculum.</p>
+
+<h2>1. Simple regression: estimating beta</h2>
+<div class="formula">Rᵢ = b₀ + b₁ × R_m + ε</div>
+<textarea class="py">
+import numpy as np
+import statsmodels.api as sm
+
+rng = np.random.default_rng(42)
+market = rng.normal(0.008, 0.045, 60)                         # 60 monthly returns
+stock = 0.002 + 1.2 * market + rng.normal(0, 0.03, 60)
+
+X = sm.add_constant(market)          # adds the column of 1s for the intercept
+model = sm.OLS(stock, X).fit()       # OLS = ordinary least squares
+print(model.summary())
+</textarea>
+<div class="box warn"><p><code>sm.OLS</code> does <strong>not</strong> add an intercept on its own. Forgetting <code>sm.add_constant</code> forces the line through the origin and gives a different (usually wrong) slope.</p></div>
+
+<h2>2. Reading the output</h2>
+<table>
+<tr><th>In the table</th><th>Meaning</th><th>As code</th></tr>
+<tr><td><code>coef</code></td><td>estimated b₀ (const) and b₁ (x1)</td><td><code>model.params</code></td></tr>
+<tr><td><code>std err</code></td><td>standard error of each coefficient</td><td><code>model.bse</code></td></tr>
+<tr><td><code>t</code></td><td>coef ÷ std err: test of H₀: coefficient = 0</td><td><code>model.tvalues</code></td></tr>
+<tr><td><code>P&gt;|t|</code></td><td>p-value for that test</td><td><code>model.pvalues</code></td></tr>
+<tr><td><code>[0.025 0.975]</code></td><td>95% confidence interval</td><td><code>model.conf_int()</code></td></tr>
+<tr><td><code>R-squared</code></td><td>share of the variation in y explained</td><td><code>model.rsquared</code></td></tr>
+<tr><td><code>F-statistic</code></td><td>test that all slopes are zero together</td><td><code>model.fvalue</code>, <code>model.f_pvalue</code></td></tr>
+</table>
+<textarea class="py">
+import numpy as np
+import statsmodels.api as sm
+
+rng = np.random.default_rng(42)
+market = rng.normal(0.008, 0.045, 60)
+stock = 0.002 + 1.2 * market + rng.normal(0, 0.03, 60)
+model = sm.OLS(stock, sm.add_constant(market)).fit()
+
+b0, b1 = model.params
+se_b1 = model.bse[1]
+print(f"Alpha (b0): {b0:.4f}   Beta (b1): {b1:.3f}")
+print(f"t-stat for beta = 0: {model.tvalues[1]:.2f}, p-value {model.pvalues[1]:.4f}")
+print(f"R-squared: {model.rsquared:.3f}")
+print(f"Standard error of estimate: {np.sqrt(model.mse_resid):.4f}")
+
+# Is beta different from 1?  t = (b1 - 1) / se(b1)
+t_beta_1 = (b1 - 1) / se_b1
+print(f"\nt-stat for H0: beta = 1 -> {t_beta_1:.2f}")
+print("Reject H0 at 5%" if abs(t_beta_1) > 2.00 else "Cannot reject H0 at 5%")
+</textarea>
+<div class="box cfa"><p>The exam tests H₀: b₁ = 1 (not just b₁ = 0) using t = (b̂₁ − hypothesised value) / s(b̂₁), compared with the critical t for n − k − 1 degrees of freedom. With 58 degrees of freedom the two-tailed 5% critical value is about 2.00.</p></div>
+
+<h2>3. Multiple regression with formulas</h2>
+<p>The formula interface lets you write the model the way you would on paper, using column names from a DataFrame:</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+rng = np.random.default_rng(8)
+n = 120
+df = pd.DataFrame({
+    "mkt": rng.normal(0.007, 0.045, n),     # market excess return
+    "smb": rng.normal(0.002, 0.025, n),     # size factor
+    "hml": rng.normal(0.001, 0.028, n),     # value factor
+})
+df["fund"] = 0.001 + 1.05 * df["mkt"] + 0.40 * df["smb"] - 0.10 * df["hml"] + rng.normal(0, 0.012, n)
+
+model = smf.ols("fund ~ mkt + smb + hml", data=df).fit()
+print(model.summary().tables[1])        # just the coefficient table
+print(f"\nR-squared {model.rsquared:.3f}   adjusted R-squared {model.rsquared_adj:.3f}")
+print(f"F-statistic {model.fvalue:.1f} (p = {model.f_pvalue:.2g})")
+</textarea>
+<p>Read it the way you would on the exam: the fund has a market beta close to 1, a significant positive size loading (it tilts to small caps), and a small negative value loading (a slight tilt to growth stocks) that is still statistically significant. <strong>Adjusted R²</strong> penalises adding variables that don't help, so use it to compare models with different numbers of variables.</p>
+
+<h2>4. Predicting with the model</h2>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+rng = np.random.default_rng(8)
+n = 120
+df = pd.DataFrame({"mkt": rng.normal(0.007, 0.045, n),
+                   "smb": rng.normal(0.002, 0.025, n),
+                   "hml": rng.normal(0.001, 0.028, n)})
+df["fund"] = 0.001 + 1.05 * df["mkt"] + 0.40 * df["smb"] - 0.10 * df["hml"] + rng.normal(0, 0.012, n)
+model = smf.ols("fund ~ mkt + smb + hml", data=df).fit()
+
+scenario = pd.DataFrame({"mkt": [-0.05], "smb": [0.01], "hml": [0.00]})
+pred = model.get_prediction(scenario).summary_frame(alpha=0.05)
+print(f"Predicted fund return if the market falls 5%: {pred['mean'].iloc[0]:.2%}")
+print(f"95% prediction interval: {pred['obs_ci_lower'].iloc[0]:.2%} to {pred['obs_ci_upper'].iloc[0]:.2%}")
+</textarea>
+<p>The prediction interval (<code>obs_ci</code>) is wider than the confidence interval for the mean (<code>mean_ci</code>) because it also includes the error term of a single new observation.</p>
+
+<h2>5. Dummy variables</h2>
+<p>Wrap a category in <code>C()</code> and statsmodels creates the dummy variables for you, leaving one category out as the base case:</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+rng = np.random.default_rng(3)
+quarters = np.tile(["Q1", "Q2", "Q3", "Q4"], 15)          # 15 years of quarterly sales growth
+effect = pd.Series(quarters).map({"Q1": 0.00, "Q2": 0.01, "Q3": 0.00, "Q4": 0.05}).to_numpy()
+df = pd.DataFrame({"quarter": quarters, "growth": 0.02 + effect + rng.normal(0, 0.015, 60)})
+
+model = smf.ols("growth ~ C(quarter)", data=df).fit()
+print(model.params.round(4))
+print(f"\nQ4 dummy p-value: {model.pvalues['C(quarter)[T.Q4]']:.2g}")
+</textarea>
+<p>The intercept is the average growth in Q1 (the base case). Each dummy coefficient is how much higher that quarter is <em>than Q1</em>. The large, significant Q4 coefficient is the seasonal effect.</p>
+
+<h2>6. Checking the assumptions</h2>
+<p>Regression results are only trustworthy if the assumptions hold. These are the three violations the curriculum tests, with their tests and fixes:</p>
+<table>
+<tr><th>Problem</th><th>Consequence</th><th>Test</th><th>Fix</th></tr>
+<tr><td>Heteroskedasticity</td><td>standard errors wrong, t-stats unreliable</td><td>Breusch–Pagan</td><td>robust (White) standard errors</td></tr>
+<tr><td>Serial correlation</td><td>standard errors wrong (time series)</td><td>Durbin–Watson, Breusch–Godfrey</td><td>Newey–West standard errors</td></tr>
+<tr><td>Multicollinearity</td><td>inflated standard errors, unstable coefficients</td><td>VIF &gt; 5 (or 10)</td><td>drop or combine variables</td></tr>
+</table>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.stats.diagnostic import het_breuschpagan
+from statsmodels.stats.stattools import durbin_watson
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+rng = np.random.default_rng(21)
+n = 200
+size = rng.normal(8, 1.5, n)                         # log market cap
+leverage = rng.uniform(0.1, 0.8, n)
+assets = size + rng.normal(0, 0.3, n)                # nearly the same as size
+# error variance grows with leverage -> heteroskedasticity
+spread = 1.0 - 0.08 * size + 2.0 * leverage + rng.normal(0, 0.2 + 0.8 * leverage, n)
+df = pd.DataFrame({"spread": spread, "size": size, "leverage": leverage, "assets": assets})
+
+model = smf.ols("spread ~ size + leverage", data=df).fit()
+
+lm_stat, lm_p, _, _ = het_breuschpagan(model.resid, model.model.exog)
+print(f"Breusch-Pagan p-value: {lm_p:.4f}  -> heteroskedasticity present: {lm_p < 0.05}")
+
+robust = smf.ols("spread ~ size + leverage", data=df).fit(cov_type="HC1")
+print(f"Leverage t-stat, ordinary SE: {model.tvalues['leverage']:.2f}   robust SE: {robust.tvalues['leverage']:.2f}")
+
+print(f"\nDurbin-Watson: {durbin_watson(model.resid):.2f}  (about 2 means no serial correlation)")
+
+X = sm.add_constant(df[["size", "leverage", "assets"]])
+for i, name in enumerate(X.columns[1:], start=1):
+    print(f"VIF {name:9}: {variance_inflation_factor(X.values, i):6.1f}")
+</textarea>
+<p>For time-series regressions with serial correlation, the fix is <code>.fit(cov_type="HAC", cov_kwds={"maxlags": 4})</code> (Newey–West). The high VIFs for <code>size</code> and <code>assets</code> say they measure the same thing; keep one.</p>
+
+<h2>7. Logistic regression: a yes/no outcome</h2>
+<p>When the dependent variable is 0 or 1 (default or not, beat earnings or not), use a <strong>logit</strong> model. It estimates the probability of the outcome.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+rng = np.random.default_rng(10)
+n = 400
+df = pd.DataFrame({"leverage": rng.uniform(0.1, 0.9, n),
+                   "coverage": rng.uniform(0.5, 12, n)})     # interest coverage
+log_odds = -3 + 6 * df["leverage"] - 0.35 * df["coverage"]
+df["default"] = (rng.uniform(size=n) < 1 / (1 + np.exp(-log_odds))).astype(int)
+
+model = smf.logit("default ~ leverage + coverage", data=df).fit(disp=False)
+print(model.summary().tables[1])
+print("\nOdds ratios:")
+print(np.exp(model.params).round(3))
+
+firm = pd.DataFrame({"leverage": [0.7], "coverage": [2.0]})
+print(f"\nDefault probability, leverage 70% and coverage 2x: {model.predict(firm).iloc[0]:.1%}")
+</textarea>
+<div class="box cfa"><p>In a logit model the coefficients are changes in the <em>log odds</em>. Exponentiate them to get odds ratios: an odds ratio of 0.68 for coverage means each extra turn of interest coverage multiplies the odds of default by about 0.68.</p></div>
+
+<div class="exercise">
+<h3>Exercise: beta and its significance</h3>
+<p>Regress the stock's returns on the market's returns (with an intercept). Print the beta to 2 decimals and its t-statistic to 1 decimal, in the form <code>Beta: 0.85</code> and <code>t-stat: 9.3</code>. Then test whether beta is different from 1 and print <code>t-stat vs 1: -2.1</code> (your numbers will differ from these examples).</p>
+<textarea class="py" data-check="Beta: 0.80|t-stat: 15.5|t-stat vs 1: -3.8">
+import numpy as np
+import statsmodels.api as sm
+
+rng = np.random.default_rng(99)
+market = rng.normal(0.01, 0.05, 72)
+stock = 0.001 + 0.8 * market + rng.normal(0, 0.02, 72)
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import numpy as np
+import statsmodels.api as sm
+
+rng = np.random.default_rng(99)
+market = rng.normal(0.01, 0.05, 72)
+stock = 0.001 + 0.8 * market + rng.normal(0, 0.02, 72)
+
+model = sm.OLS(stock, sm.add_constant(market)).fit()
+beta, se = model.params[1], model.bse[1]
+print(f"Beta: {beta:.2f}")
+print(f"t-stat: {model.tvalues[1]:.1f}")
+print(f"t-stat vs 1: {(beta - 1) / se:.1f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li><code>sm.OLS(y, sm.add_constant(X)).fit()</code> or <code>smf.ols("y ~ x1 + x2", data=df).fit()</code>.</li>
+<li><code>params</code>, <code>bse</code>, <code>tvalues</code>, <code>pvalues</code>, <code>rsquared</code>, <code>rsquared_adj</code>, <code>fvalue</code>.</li>
+<li>Test a hypothesised value with (estimate − value) / standard error.</li>
+<li>Check heteroskedasticity (Breusch–Pagan), serial correlation (Durbin–Watson) and multicollinearity (VIF). Use robust or Newey–West standard errors as needed.</li>
+<li>For a 0/1 outcome use <code>smf.logit</code>; exponentiate coefficients for odds ratios.</li>
+</ul>
+</main>
+</body>
+</html>

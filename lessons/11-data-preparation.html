@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loading &amp; Cleaning Data · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="11-data-preparation">
+<main>
+<div class="kicker">Lesson 11 · Part 2</div>
+<h1>Loading &amp; Cleaning Data</h1>
+<p class="lede">Real data arrives messy: blanks, duplicates, numbers stored as text, labels spelled three ways. Most of an analyst's time in Python goes into getting data into shape. This lesson covers the pandas tools for it.</p>
+
+<div class="box tip"><p>Part 2 assumes you are comfortable with Lessons 1–10, especially Lesson 9 (NumPy and pandas).</p></div>
+
+<h2>1. Reading a CSV file</h2>
+<p>In your own work you would write <code>pd.read_csv("prices.csv")</code>. A browser page has no files on disk, so these examples keep the file's text in a string and use <code>io.StringIO</code> to treat that text as a file. Everything else is identical.</p>
+<textarea class="py">
+import io
+import pandas as pd
+
+csv_text = """date,ticker,close,volume
+2024-01-31,AAA,50.20,120000
+2024-01-31,BBB,81.10,95000
+2024-02-29,AAA,52.75,110000
+2024-02-29,BBB,79.40,101000
+2024-03-31,AAA,51.90,130000
+2024-03-31,BBB,84.25,99000
+"""
+
+df = pd.read_csv(io.StringIO(csv_text), parse_dates=["date"])
+print(df)
+print()
+print(df.dtypes)
+</textarea>
+<p><code>parse_dates</code> turns the date column into real dates rather than text, which you need for anything time-based. The triple quotes <code>"""…"""</code> allow a string to run over several lines.</p>
+<p>The first things to run on any new dataset:</p>
+<table>
+<tr><th>Code</th><th>What it tells you</th></tr>
+<tr><td><code>df.head()</code>, <code>df.tail()</code></td><td>first and last rows</td></tr>
+<tr><td><code>df.shape</code></td><td>(rows, columns)</td></tr>
+<tr><td><code>df.info()</code></td><td>column types and how many values are not missing</td></tr>
+<tr><td><code>df.describe()</code></td><td>count, mean, std, min, quartiles, max</td></tr>
+<tr><td><code>df.isna().sum()</code></td><td>missing values per column</td></tr>
+</table>
+
+<h2>2. Reshaping: long to wide</h2>
+<p>The file above is in <em>long</em> format, with one row per date and ticker. For return calculations you usually want <em>wide</em> format, with one column per ticker. <code>pivot</code> does this:</p>
+<textarea class="py">
+import io
+import pandas as pd
+
+csv_text = """date,ticker,close
+2024-01-31,AAA,50.20
+2024-01-31,BBB,81.10
+2024-02-29,AAA,52.75
+2024-02-29,BBB,79.40
+2024-03-31,AAA,51.90
+2024-03-31,BBB,84.25
+"""
+long = pd.read_csv(io.StringIO(csv_text), parse_dates=["date"])
+
+wide = long.pivot(index="date", columns="ticker", values="close")
+print(wide)
+print()
+print(wide.pct_change().dropna().round(4))
+</textarea>
+<p><code>melt</code> goes the other way, from wide back to long.</p>
+
+<h2>3. A messy dataset</h2>
+<p>This screen of six stocks has five problems. Run it and see if you can spot them before reading on.</p>
+<textarea class="py">
+import io
+import pandas as pd
+
+raw = """ticker,sector,price,eps,market_cap
+AAA,Tech,45.00,3.00,"$12,500"
+BBB,Tech,120.00,,"$48,000"
+CCC,Energy,18.50,2.50,"$3,200"
+DDD,Health,75.00,6.00,"$21,000"
+DDD,Health,75.00,6.00,"$21,000"
+EEE,tech,230.00,5.75,"$95,000"
+FFF,Energy,,1.20,"$1,100"
+"""
+df = pd.read_csv(io.StringIO(raw))
+print(df)
+print()
+print(df.dtypes)
+print()
+print("Missing values:")
+print(df.isna().sum())
+</textarea>
+<p>The problems: DDD appears twice, EEE's sector is spelled <code>tech</code>, BBB has no EPS, FFF has no price, and <code>market_cap</code> is text (<code>"$12,500"</code>), so you can't do math with it.</p>
+
+<h2>4. Fixing it, step by step</h2>
+<textarea class="py">
+import io
+import pandas as pd
+
+raw = """ticker,sector,price,eps,market_cap
+AAA,Tech,45.00,3.00,"$12,500"
+BBB,Tech,120.00,,"$48,000"
+CCC,Energy,18.50,2.50,"$3,200"
+DDD,Health,75.00,6.00,"$21,000"
+DDD,Health,75.00,6.00,"$21,000"
+EEE,tech,230.00,5.75,"$95,000"
+FFF,Energy,,1.20,"$1,100"
+"""
+df = pd.read_csv(io.StringIO(raw))
+
+# 1. Remove exact duplicate rows
+df = df.drop_duplicates()
+
+# 2. Make labels consistent
+df["sector"] = df["sector"].str.strip().str.title()
+
+# 3. Turn "$12,500" into the number 12500 (in $ millions)
+df["market_cap"] = (df["market_cap"]
+                    .str.replace("$", "", regex=False)
+                    .str.replace(",", "", regex=False)
+                    .astype(float))
+
+# 4. A stock without a price can't be analysed: drop it
+df = df.dropna(subset=["price"])
+
+# 5. Fill missing EPS with the median EPS of the same sector
+df["eps"] = df["eps"].fillna(df.groupby("sector")["eps"].transform("median"))
+
+df["pe"] = df["price"] / df["eps"]
+print(df.round(2))
+print()
+print(df.dtypes)
+</textarea>
+<div class="box warn"><p>Filling in missing values is a judgement call, and it changes your results. Dropping rows loses information; filling them with a median makes up data. In real work, write down which you did and why. For prices in a time series, carrying the last known value forward (<code>ffill</code>) is usually more sensible than a median.</p></div>
+<p><code>groupby("sector")["eps"].transform("median")</code> works out each sector's median and lines it up with every row, so <code>fillna</code> can use the right number for each stock.</p>
+
+<h2>5. Joining two tables</h2>
+<p>Prices come from one source and fundamentals from another. <code>merge</code> joins them on a shared column, like VLOOKUP in Excel:</p>
+<textarea class="py">
+import pandas as pd
+
+prices = pd.DataFrame({"ticker": ["AAA", "BBB", "CCC", "DDD"],
+                       "price":  [45.0, 120.0, 18.5, 75.0]})
+fundamentals = pd.DataFrame({"ticker": ["AAA", "BBB", "CCC", "EEE"],
+                             "eps":    [3.0, 4.0, 2.5, 5.75],
+                             "bvps":   [20.0, 35.0, 15.0, 60.0]})
+
+inner = prices.merge(fundamentals, on="ticker", how="inner")
+left = prices.merge(fundamentals, on="ticker", how="left")
+
+print("inner: only tickers in both tables")
+print(inner)
+print("\nleft: every ticker in prices, blanks where no match")
+print(left)
+</textarea>
+<p>Always check the row count after a merge. If it grew, the key wasn't unique; if it shrank unexpectedly, some keys didn't match (watch for spaces and capitalisation).</p>
+
+<h2>6. Time series: gaps, frequency, rolling windows</h2>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(7)
+dates = pd.bdate_range("2024-01-01", "2024-06-28")        # business days
+returns = rng.normal(0.0004, 0.012, len(dates))
+prices = pd.Series(100 * np.cumprod(1 + returns), index=dates, name="close")
+
+prices.iloc[[10, 11, 50]] = np.nan          # pretend the feed missed three days
+print("Missing days:", prices.isna().sum())
+prices = prices.ffill()                     # carry the last price forward
+
+monthly = prices.resample("ME").last()      # month-end prices
+print("\nMonth-end prices:")
+print(monthly.round(2))
+print("\nMonthly returns:")
+print(monthly.pct_change().dropna().round(4))
+
+daily_ret = prices.pct_change()
+vol_20d = daily_ret.rolling(20).std() * np.sqrt(252)
+print(f"\nLatest 20-day annualized volatility: {vol_20d.iloc[-1]:.2%}")
+</textarea>
+<p><code>np.random.default_rng(7)</code> creates random numbers from a fixed <em>seed</em>, so you get the same "random" data every time you run it. <code>resample("ME")</code> regroups data by month-end, and <code>rolling(20)</code> computes a statistic over a moving 20-day window.</p>
+
+<h2>7. Outliers</h2>
+<p>A single bad tick can dominate a mean or a regression. One standard fix is <strong>winsorizing</strong>: capping values at chosen percentiles.</p>
+<textarea class="py">
+import pandas as pd
+
+returns = pd.Series([0.010, -0.004, 0.007, 0.012, -0.009, 0.85, 0.003, -0.011])
+print(f"Mean before: {returns.mean():.4f}")
+
+low, high = returns.quantile([0.05, 0.95])
+capped = returns.clip(lower=low, upper=high)
+print(f"Mean after winsorizing at 5%/95%: {capped.mean():.4f}")
+</textarea>
+<div class="box cfa"><p>Level II Quantitative Methods (big data projects) describes the same steps: data cleansing (incomplete, invalid, inaccurate, inconsistent, non-uniform and duplicate data), then preprocessing (extraction, aggregation, filtration, conversion), plus outlier treatment by trimming or winsorization.</p></div>
+
+<div class="exercise">
+<h3>Exercise: average P/E by sector</h3>
+<p>Clean the data below: remove the duplicate, fix the sector spelling, drop the row with no EPS, and convert <code>price</code> (stored as text like <code>"$45.00"</code>) to a number. Then compute P/E and print the average P/E for each sector in the form <code>Energy: 7.70</code>. <em>Hint:</em> loop over <code>df.groupby("sector")["pe"].mean().items()</code>.</p>
+<textarea class="py" data-check="Energy: 7.70|Tech: 28.33">
+import io
+import pandas as pd
+
+raw = """ticker,sector,price,eps
+AAA,Tech,$45.00,3.00
+BBB,Tech,$120.00,4.00
+CCC,Energy,$18.50,2.50
+CCC,Energy,$18.50,2.50
+DDD,energy,$32.00,4.00
+EEE,Tech,$230.00,
+FFF, Tech,$50.00,1.25
+"""
+df = pd.read_csv(io.StringIO(raw))
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import io
+import pandas as pd
+
+raw = """ticker,sector,price,eps
+AAA,Tech,$45.00,3.00
+BBB,Tech,$120.00,4.00
+CCC,Energy,$18.50,2.50
+CCC,Energy,$18.50,2.50
+DDD,energy,$32.00,4.00
+EEE,Tech,$230.00,
+FFF, Tech,$50.00,1.25
+"""
+df = pd.read_csv(io.StringIO(raw))
+
+df = df.drop_duplicates()
+df["sector"] = df["sector"].str.strip().str.title()
+df = df.dropna(subset=["eps"])
+df["price"] = df["price"].str.replace("$", "", regex=False).astype(float)
+df["pe"] = df["price"] / df["eps"]
+
+for sector, pe in df.groupby("sector")["pe"].mean().items():
+    print(f"{sector}: {pe:.2f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li>Inspect first: <code>head</code>, <code>info</code>, <code>describe</code>, <code>isna().sum()</code>.</li>
+<li>Clean: <code>drop_duplicates</code>, <code>str.strip</code> and <code>str.title</code>, <code>str.replace</code> plus <code>astype(float)</code>, <code>dropna</code>, <code>fillna</code>, <code>ffill</code>.</li>
+<li>Reshape and combine: <code>pivot</code>, <code>melt</code>, <code>merge</code>.</li>
+<li>Time series: <code>resample</code>, <code>rolling</code>, <code>pct_change</code>.</li>
+<li>Treat outliers with <code>clip</code> at chosen quantiles (winsorizing).</li>
+</ul>
+</main>
+</body>
+</html>

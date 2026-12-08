@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Networks · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="15-neural-networks">
+<main>
+<div class="kicker">Lesson 15 · Part 2</div>
+<h1>Neural Networks</h1>
+<p class="lede">A neural network is many small regressions stacked in layers, with a bend added after each one. That lets it learn curved, interacting relationships a linear model cannot. In this lesson you compute one by hand, then train networks to forecast EPS changes and classify outcomes.</p>
+
+<h2>1. One neuron, by hand</h2>
+<p>A neuron does two things: it takes a weighted sum of its inputs plus a bias (exactly like a regression), then passes the result through an <strong>activation function</strong>.</p>
+<div class="formula">z = w₁x₁ + w₂x₂ + … + b          output = activation(z)</div>
+<textarea class="py">
+import numpy as np
+
+def relu(z):
+    return np.maximum(0, z)          # negative -> 0, positive unchanged
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))      # squashes any number into 0..1
+
+x = np.array([0.12, 0.03, -0.02])    # inputs: sales growth, ROA change, accruals
+w = np.array([2.0, 5.0, -3.0])       # weights
+b = -0.1                             # bias
+
+z = w @ x + b                        # the weighted sum
+print(f"z = {z:.3f}")
+print(f"ReLU output:    {relu(z):.3f}")
+print(f"sigmoid output: {sigmoid(z):.3f}")
+</textarea>
+<p>Without the activation, stacking layers would just give another straight-line model. The bend from ReLU (or sigmoid) is what lets the network fit curves.</p>
+
+<h2>2. A small network: forward pass</h2>
+<p>A layer is several neurons side by side, so the weights become a matrix. Here is a network with 3 inputs, a hidden layer of 4 neurons, and 1 output:</p>
+<textarea class="py">
+import numpy as np
+
+relu = lambda z: np.maximum(0, z)
+
+x = np.array([0.12, 0.03, -0.02])
+
+W1 = np.array([[ 2.0,  5.0, -3.0],      # 4 hidden neurons x 3 inputs
+               [-1.0,  4.0,  2.0],
+               [ 3.0, -2.0,  1.0],
+               [ 0.5,  0.5,  0.5]])
+b1 = np.array([-0.1, 0.0, 0.2, 0.1])
+W2 = np.array([0.6, -0.4, 0.3, 0.8])     # 1 output x 4 hidden
+b2 = 0.05
+
+hidden = relu(W1 @ x + b1)
+output = W2 @ hidden + b2
+print("hidden layer:", hidden.round(3))
+print(f"output: {output:.4f}")
+</textarea>
+<p>That's all a trained network does when it makes a prediction. <strong>Training</strong> means finding the weights: start with random ones, measure the error on the training data (the <em>loss</em>), nudge every weight a little in the direction that lowers the loss (<em>gradient descent</em>), and repeat. One pass through the training data is an <strong>epoch</strong>, and the size of each nudge is the <strong>learning rate</strong>.</p>
+<div class="box cfa"><p>Level II Machine Learning: neural networks have an input layer, hidden layers and an output layer; each node applies a summation operator and an activation function; training uses backpropagation; the number of layers and nodes, the activation function and the learning rate are hyperparameters. Deep learning simply means many hidden layers.</p></div>
+
+<h2>3. Forecasting EPS changes: network vs linear regression</h2>
+<p>The simulated EPS changes below depend on the inputs in a non-linear way: margin effects only kick in above a threshold, and leverage hurts more when growth is negative. A linear regression cannot capture that; a network can.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.neural_network import MLPRegressor
+from sklearn.metrics import mean_squared_error, r2_score
+
+rng = np.random.default_rng(12)
+n = 2000
+X = pd.DataFrame({
+    "sales_growth":  rng.normal(0.05, 0.12, n),
+    "margin_change": rng.normal(0.00, 0.02, n),
+    "leverage":      rng.uniform(0.0, 0.8, n),
+    "capex_ratio":   rng.uniform(0.0, 0.15, n),
+})
+y = (0.8 * X["sales_growth"]
+     + 6 * np.maximum(X["margin_change"] - 0.01, 0)                 # threshold effect
+     - 0.5 * X["leverage"] * np.minimum(X["sales_growth"], 0) * 10   # interaction
+     - 0.6 * X["capex_ratio"]
+     + rng.normal(0, 0.03, n))                                       # EPS change (%)
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)
+
+linear = make_pipeline(StandardScaler(), LinearRegression()).fit(X_train, y_train)
+net = make_pipeline(
+    StandardScaler(),
+    MLPRegressor(hidden_layer_sizes=(32, 16), activation="relu",
+                 learning_rate_init=0.003, max_iter=600,
+                 early_stopping=True, random_state=0),
+).fit(X_train, y_train)
+
+for name, m in [("Linear regression", linear), ("Neural network", net)]:
+    pred = m.predict(X_test)
+    rmse = np.sqrt(mean_squared_error(y_test, pred))
+    print(f"{name:18} test RMSE {rmse:.4f}   test R² {r2_score(y_test, pred):.3f}")
+</textarea>
+<table>
+<tr><th>Setting</th><th>Meaning</th></tr>
+<tr><td><code>hidden_layer_sizes=(32, 16)</code></td><td>two hidden layers, 32 then 16 neurons</td></tr>
+<tr><td><code>activation="relu"</code></td><td>activation function of the hidden layers</td></tr>
+<tr><td><code>learning_rate_init</code></td><td>size of each gradient-descent step</td></tr>
+<tr><td><code>max_iter</code></td><td>maximum number of epochs</td></tr>
+<tr><td><code>early_stopping=True</code></td><td>hold back 10% of training data; stop when its score stops improving</td></tr>
+<tr><td><code>alpha</code></td><td>L2 penalty on the weights (regularisation), default 0.0001</td></tr>
+</table>
+<div class="box warn"><p>Always scale the inputs for a neural network (<code>StandardScaler</code>). Features on very different scales make gradient descent slow and unstable, and results can be poor without any error message.</p></div>
+
+<h2>4. Watching the network learn</h2>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import StandardScaler
+from sklearn.neural_network import MLPRegressor
+
+rng = np.random.default_rng(12)
+n = 2000
+X = pd.DataFrame({"sales_growth": rng.normal(0.05, 0.12, n), "margin_change": rng.normal(0.00, 0.02, n),
+                  "leverage": rng.uniform(0.0, 0.8, n), "capex_ratio": rng.uniform(0.0, 0.15, n)})
+y = (0.8 * X["sales_growth"] + 6 * np.maximum(X["margin_change"] - 0.01, 0)
+     - 0.5 * X["leverage"] * np.minimum(X["sales_growth"], 0) * 10 - 0.6 * X["capex_ratio"]
+     + rng.normal(0, 0.03, n))
+
+Xs = StandardScaler().fit_transform(X)
+fig, ax = plt.subplots(figsize=(7, 3.5))
+for lr in [0.0003, 0.003, 0.03]:
+    net = MLPRegressor(hidden_layer_sizes=(32, 16), learning_rate_init=lr,
+                       max_iter=150, random_state=0).fit(Xs, y)
+    ax.plot(net.loss_curve_, label=f"learning rate {lr}")
+ax.set_yscale("log")
+ax.set_xlabel("Epoch")
+ax.set_ylabel("Training loss (log scale)")
+ax.set_title("Training loss by learning rate")
+ax.legend()
+plt.show()
+</textarea>
+<p>A learning rate that is too small learns slowly; one that is too large jumps around and may not settle. You may see a warning that the model did not converge within 150 epochs; that is expected in this demonstration.</p>
+
+<h2>5. Classification with a network</h2>
+<p>For a yes/no target, <code>MLPClassifier</code> uses a sigmoid on the output to produce a probability. Here: will the stock beat the consensus EPS estimate?</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.neural_network import MLPClassifier
+from sklearn.metrics import roc_auc_score, accuracy_score
+
+rng = np.random.default_rng(5)
+n = 3000
+X = pd.DataFrame({"revisions": rng.normal(0, 1, n),           # analyst estimate revisions
+                  "surprise_last": rng.normal(0, 1, n),       # last quarter's surprise
+                  "dispersion": rng.uniform(0, 2, n)})        # disagreement among analysts
+# beats are likely when revisions AND last surprise agree, and dispersion is low
+logit = 3.0 * np.tanh(X["revisions"] * X["surprise_last"]) - 0.8 * X["dispersion"] + 0.6
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-logit))).astype(int)
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0, stratify=y)
+models = {
+    "Logistic regression": make_pipeline(StandardScaler(), LogisticRegression()),
+    "Neural network": make_pipeline(StandardScaler(),
+        MLPClassifier(hidden_layer_sizes=(16, 8), max_iter=800, early_stopping=True, random_state=0)),
+}
+for name, m in models.items():
+    m.fit(X_train, y_train)
+    p = m.predict_proba(X_test)[:, 1]
+    print(f"{name:20} accuracy {accuracy_score(y_test, p > 0.5):.1%}   AUC {roc_auc_score(y_test, p):.3f}")
+</textarea>
+<p>The outcome depends on an <em>interaction</em> between two inputs, which logistic regression can't represent unless you add that term yourself. The network finds it on its own.</p>
+
+<h2>6. When to use a neural network</h2>
+<ul>
+<li><strong>Use one</strong> when there is plenty of data and the relationships are complex: interactions, thresholds, text, images.</li>
+<li><strong>Prefer a simpler model</strong> when data is limited, the relationship is roughly linear, or you need to explain each coefficient to a client or regulator. Networks are hard to interpret and easy to overfit.</li>
+<li>Always compare a network against a simple baseline (linear or logistic regression) on the same test set.</li>
+</ul>
+
+<h2>7. The same model in Keras</h2>
+<p>For larger networks, practitioners usually use Keras (TensorFlow) or PyTorch instead of scikit-learn. They can't run in this browser page, but the ideas map one to one. This is the EPS network from section 3 in Keras, for reference:</p>
+<pre class="formula" style="text-align:left">from tensorflow import keras
+
+model = keras.Sequential([
+    keras.layers.Input(shape=(4,)),
+    keras.layers.Dense(32, activation="relu"),
+    keras.layers.Dense(16, activation="relu"),
+    keras.layers.Dense(1),                      # linear output for regression
+])
+model.compile(optimizer=keras.optimizers.Adam(learning_rate=0.003), loss="mse")
+model.fit(X_train_scaled, y_train, epochs=200, validation_split=0.1,
+          callbacks=[keras.callbacks.EarlyStopping(patience=10)])</pre>
+
+<div class="exercise">
+<h3>Exercise: a forward pass by hand</h3>
+<p>A trained network has 2 inputs, a hidden layer of 3 ReLU neurons, and a sigmoid output giving the probability that a bond is downgraded. Compute the probability for the inputs <code>x = [1.2, -0.5]</code> and print it as <code>Downgrade probability: 0.751</code> (that's the correct answer; your code should reproduce it).</p>
+<textarea class="py" data-check="Downgrade probability: 0.751">
+import numpy as np
+
+x = np.array([1.2, -0.5])
+W1 = np.array([[ 0.8, -1.0],
+               [-0.6,  0.9],
+               [ 1.1,  0.4]])
+b1 = np.array([0.1, 0.2, -0.3])
+W2 = np.array([0.7, -1.2, 0.5])
+b2 = -0.4
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import numpy as np
+
+x = np.array([1.2, -0.5])
+W1 = np.array([[ 0.8, -1.0],
+               [-0.6,  0.9],
+               [ 1.1,  0.4]])
+b1 = np.array([0.1, 0.2, -0.3])
+W2 = np.array([0.7, -1.2, 0.5])
+b2 = -0.4
+
+hidden = np.maximum(0, W1 @ x + b1)          # ReLU
+z = W2 @ hidden + b2
+prob = 1 / (1 + np.exp(-z))                  # sigmoid
+print(f"Downgrade probability: {prob:.3f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li>A neuron is a weighted sum plus bias, passed through an activation (ReLU, sigmoid).</li>
+<li>Training adjusts the weights by gradient descent to reduce the loss, over many epochs.</li>
+<li><code>MLPRegressor</code> and <code>MLPClassifier</code>: scale inputs, choose layers, learning rate, and use early stopping.</li>
+<li>Compare against a simple baseline; networks earn their place only when relationships are non-linear and data is plentiful.</li>
+</ul>
+</main>
+</body>
+</html>

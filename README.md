@@ -6,6 +6,8 @@ An introduction to Python for CFA candidates with no programming background. The
 
 ## Lessons
 
+Part 1 (lessons 1–10) covers Python foundations, roughly CFA's *Python Programming Fundamentals* module. Part 2 (lessons 11–16) covers the topics of the Level II module *Python, Data Science, and AI*.
+
 | # | Lesson | Python | CFA topics |
 |---|--------|--------|-----------|
 | 1 | Hello, Finance | print, variables, f-strings | position value, coupons |
@@ -18,6 +20,12 @@ An introduction to Python for CFA candidates with no programming background. The
 | 8 | Statistics & Risk | `statistics`, zip | variance, covariance, correlation, portfolio SD, Sharpe |
 | 9 | NumPy & pandas | arrays, DataFrames | matrix portfolio variance, returns, beta |
 | 10 | Capstone | everything | annualized return/vol, max drawdown, tracking error, IR |
+| 11 | Loading & Cleaning Data | read_csv, cleaning, merge, resample | data preparation for big data projects |
+| 12 | Charts with matplotlib | line, histogram, scatter, bar | fat tails, drawdowns, beta |
+| 13 | Regression with statsmodels | OLS, formulas, diagnostics, logit | Level II multiple regression, heteroskedasticity, serial correlation, multicollinearity |
+| 14 | Machine Learning | scikit-learn workflow, metrics, CV, LASSO, PCA, k-means | Level II machine learning |
+| 15 | Neural Networks | MLPRegressor, MLPClassifier | forecasting EPS changes, classification |
+| 16 | Text & Sentiment | bag of words, TF-IDF, dictionaries | Level II big data projects (text analysis) |
 
 ## Run locally
 

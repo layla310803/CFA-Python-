@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine Learning with scikit-learn · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="14-machine-learning">
+<main>
+<div class="kicker">Lesson 14 · Part 2</div>
+<h1>Machine Learning with scikit-learn</h1>
+<p class="lede">scikit-learn gives every model the same three steps: create it, <code>fit</code> it on training data, <code>predict</code> on new data. Once you know that pattern, you can try any of the algorithms in the Level II Machine Learning reading in a few lines.</p>
+
+<h2>1. The workflow</h2>
+<p>Our example: predict whether a company's EPS will <strong>rise next year</strong> (1) or not (0), from four accounting and market signals. The data is simulated so you can run it here, but the steps are the same as on real data.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+
+# --- data: 1,000 firm-years ---
+rng = np.random.default_rng(0)
+n = 1000
+X = pd.DataFrame({
+    "sales_growth": rng.normal(0.05, 0.10, n),
+    "roa_change":   rng.normal(0.00, 0.03, n),
+    "accruals":     rng.normal(0.00, 0.05, n),
+    "momentum_12m": rng.normal(0.08, 0.25, n),
+})
+score = 8 * X["sales_growth"] + 25 * X["roa_change"] - 10 * X["accruals"] + 1.5 * X["momentum_12m"] - 0.5
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-score))).astype(int)
+print(f"{n} firm-years, {y.mean():.0%} had rising EPS")
+
+# --- 1. hold out a test set the model never sees while training ---
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1, stratify=y)
+print(f"train {len(X_train)} rows, test {len(X_test)} rows")
+
+# --- 2. fit ---
+model = LogisticRegression()
+model.fit(X_train, y_train)
+
+# --- 3. predict and score ---
+pred = model.predict(X_test)
+print(f"Test accuracy: {(pred == y_test).mean():.1%}")
+print("First 5 predicted probabilities:", model.predict_proba(X_test)[:5, 1].round(2))
+</textarea>
+<p><code>X</code> holds the <strong>features</strong> (inputs) and <code>y</code> the <strong>target</strong> (what we want to predict). <code>stratify=y</code> keeps the same share of 1s in both sets, and <code>random_state</code> makes the split repeatable.</p>
+
+<h2>2. Evaluating a classifier</h2>
+<div class="box cfa"><p>Level II asks you to compute these by hand from a confusion matrix. Precision = TP / (TP + FP). Recall (sensitivity) = TP / (TP + FN). Accuracy = (TP + TN) / total. F1 = harmonic mean of precision and recall.</p></div>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, classification_report, roc_auc_score
+
+rng = np.random.default_rng(0)
+n = 1000
+X = pd.DataFrame({"sales_growth": rng.normal(0.05, 0.10, n), "roa_change": rng.normal(0.00, 0.03, n),
+                  "accruals": rng.normal(0.00, 0.05, n), "momentum_12m": rng.normal(0.08, 0.25, n)})
+score = 8 * X["sales_growth"] + 25 * X["roa_change"] - 10 * X["accruals"] + 1.5 * X["momentum_12m"] - 0.5
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-score))).astype(int)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1, stratify=y)
+
+model = LogisticRegression().fit(X_train, y_train)
+pred = model.predict(X_test)
+
+tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
+print(f"                 predicted 0   predicted 1")
+print(f"actual 0 (TN/FP) {tn:11d} {fp:13d}")
+print(f"actual 1 (FN/TP) {fn:11d} {tp:13d}\n")
+print(f"Precision {tp / (tp + fp):.3f}   Recall {tp / (tp + fn):.3f}")
+print(classification_report(y_test, pred, digits=3))
+print(f"ROC AUC: {roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]):.3f}  (0.5 = guessing, 1.0 = perfect)")
+</textarea>
+<p>Which metric matters depends on the cost of mistakes. If a false positive is expensive (buying a stock you wrongly expect to beat), focus on precision. If missing a true case is expensive (failing to flag a default), focus on recall.</p>
+
+<h2>3. Comparing classifiers</h2>
+<p>Because every model has the same <code>fit</code> and <code>predict</code> methods, comparing them is a loop. Scaling the features matters for some models (KNN, neural networks), so we put a <code>StandardScaler</code> in a <strong>pipeline</strong> with the model.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import roc_auc_score
+
+rng = np.random.default_rng(0)
+n = 1000
+X = pd.DataFrame({"sales_growth": rng.normal(0.05, 0.10, n), "roa_change": rng.normal(0.00, 0.03, n),
+                  "accruals": rng.normal(0.00, 0.05, n), "momentum_12m": rng.normal(0.08, 0.25, n)})
+score = 8 * X["sales_growth"] + 25 * X["roa_change"] - 10 * X["accruals"] + 1.5 * X["momentum_12m"] - 0.5
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-score))).astype(int)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1, stratify=y)
+
+models = {
+    "Logistic regression": make_pipeline(StandardScaler(), LogisticRegression()),
+    "KNN (k=15)":          make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=15)),
+    "Decision tree":       DecisionTreeClassifier(max_depth=4, random_state=0),
+    "Random forest":       RandomForestClassifier(n_estimators=200, max_depth=5, random_state=0),
+}
+for name, m in models.items():
+    m.fit(X_train, y_train)
+    train_acc = m.score(X_train, y_train)
+    test_acc = m.score(X_test, y_test)
+    auc = roc_auc_score(y_test, m.predict_proba(X_test)[:, 1])
+    print(f"{name:20} train {train_acc:.1%}   test {test_acc:.1%}   AUC {auc:.3f}")
+</textarea>
+<p>Here the true relationship is a weighted sum of the features, which is exactly what logistic regression assumes, so the simple model has the best AUC and the single decision tree does worst. Notice also that the tree and the forest score much better on training data than on test data. On real data with interactions and thresholds, trees and forests often win. Always compare on the test set, never on the training set.</p>
+
+<h2>4. Overfitting</h2>
+<p>A model that is too flexible memorises noise in the training data. You can see it when training accuracy keeps rising while test accuracy falls:</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(0)
+n = 1000
+X = pd.DataFrame({"sales_growth": rng.normal(0.05, 0.10, n), "roa_change": rng.normal(0.00, 0.03, n),
+                  "accruals": rng.normal(0.00, 0.05, n), "momentum_12m": rng.normal(0.08, 0.25, n)})
+score = 8 * X["sales_growth"] + 25 * X["roa_change"] - 10 * X["accruals"] + 1.5 * X["momentum_12m"] - 0.5
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-score))).astype(int)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=1, stratify=y)
+
+print("depth   train    test")
+for depth in [1, 2, 3, 4, 6, 8, 12, None]:
+    tree = DecisionTreeClassifier(max_depth=depth, random_state=0).fit(X_train, y_train)
+    print(f"{str(depth):>5}  {tree.score(X_train, y_train):6.1%}  {tree.score(X_test, y_test):6.1%}")
+</textarea>
+<div class="box cfa"><p>With no depth limit the tree is 100% right on training data and noticeably worse on test data. That gap is overfitting: high variance error. A depth-1 tree is too simple and does poorly on both: bias error. The remedies in the curriculum are complexity limits (pruning, regularisation) and cross-validation.</p></div>
+
+<h2>5. Cross-validation</h2>
+<p>One train/test split can be lucky or unlucky. <strong>k-fold cross-validation</strong> splits the data into k parts, trains on k − 1 of them and tests on the remaining one, k times, then averages the scores.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import cross_val_score, GridSearchCV
+from sklearn.ensemble import RandomForestClassifier
+
+rng = np.random.default_rng(0)
+n = 1000
+X = pd.DataFrame({"sales_growth": rng.normal(0.05, 0.10, n), "roa_change": rng.normal(0.00, 0.03, n),
+                  "accruals": rng.normal(0.00, 0.05, n), "momentum_12m": rng.normal(0.08, 0.25, n)})
+score = 8 * X["sales_growth"] + 25 * X["roa_change"] - 10 * X["accruals"] + 1.5 * X["momentum_12m"] - 0.5
+y = (rng.uniform(size=n) < 1 / (1 + np.exp(-score))).astype(int)
+
+scores = cross_val_score(RandomForestClassifier(n_estimators=100, max_depth=4, random_state=0), X, y, cv=5)
+print("5-fold accuracy:", scores.round(3), f"mean {scores.mean():.3f}")
+
+# Tune a hyperparameter with cross-validation
+grid = GridSearchCV(RandomForestClassifier(n_estimators=100, random_state=0),
+                    {"max_depth": [2, 4, 6, 10]}, cv=5)
+grid.fit(X, y)
+print("Best max_depth:", grid.best_params_["max_depth"], f"(CV accuracy {grid.best_score_:.3f})")
+
+forest = grid.best_estimator_
+print("\nFeature importance:")
+print(pd.Series(forest.feature_importances_, index=X.columns).sort_values(ascending=False).round(3))
+</textarea>
+<p><strong>Hyperparameters</strong> (tree depth, k in KNN, the penalty in LASSO) are settings you choose rather than values the model learns. Choose them with cross-validation on the training data, and keep the test set for the final check only.</p>
+
+<h2>6. Penalised regression: LASSO</h2>
+<p>With many candidate features, LASSO adds a penalty on the size of the coefficients. Features that don't help are pushed to exactly zero, so it also selects variables.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LinearRegression, LassoCV
+from sklearn.preprocessing import StandardScaler
+
+rng = np.random.default_rng(4)
+n = 150
+X = pd.DataFrame(rng.normal(size=(n, 10)), columns=[f"signal_{i}" for i in range(1, 11)])
+# only 3 of the 10 signals actually drive returns
+y = 0.6 * X["signal_1"] - 0.4 * X["signal_2"] + 0.3 * X["signal_3"] + rng.normal(0, 1, n)
+
+Xs = StandardScaler().fit_transform(X)
+ols = LinearRegression().fit(Xs, y)
+lasso = LassoCV(cv=5, random_state=0).fit(Xs, y)
+
+print(pd.DataFrame({"OLS": ols.coef_, "LASSO": lasso.coef_}, index=X.columns).round(3))
+print(f"\nLASSO kept {np.sum(lasso.coef_ != 0)} of 10 signals (penalty alpha = {lasso.alpha_:.3f})")
+</textarea>
+<p>LASSO sets several of the noise signals to exactly zero and shrinks the rest towards zero, while the three real signals keep by far the largest coefficients. A larger penalty would drop more variables, at the risk of dropping a real one.</p>
+
+<h2>7. Unsupervised learning: PCA and k-means</h2>
+<p>Unsupervised methods have no target <code>y</code>. They find structure in the features themselves. <strong>PCA</strong> reduces many correlated variables to a few components; <strong>k-means</strong> groups similar observations.</p>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+# PCA: 8 bond yields driven mostly by one "level" factor
+rng = np.random.default_rng(2)
+level = rng.normal(0, 1, 250)
+slope = rng.normal(0, 0.4, 250)
+maturities = [1, 2, 3, 5, 7, 10, 20, 30]
+yields = pd.DataFrame({f"{m}y": level + slope * (m / 30) + rng.normal(0, 0.1, 250) for m in maturities})
+pca = PCA().fit(yields)
+print("Share of variance explained by each component:")
+print(pca.explained_variance_ratio_.round(3)[:4])
+
+# k-means: group 60 stocks by valuation and quality
+pe = np.concatenate([rng.normal(12, 2, 20), rng.normal(28, 4, 20), rng.normal(18, 2, 20)])
+roe = np.concatenate([rng.normal(0.08, 0.02, 20), rng.normal(0.22, 0.03, 20), rng.normal(0.14, 0.02, 20)])
+stocks = pd.DataFrame({"pe": pe, "roe": roe})
+km = KMeans(n_clusters=3, n_init=10, random_state=0).fit(StandardScaler().fit_transform(stocks))
+stocks["cluster"] = km.labels_
+print("\nCluster averages:")
+print(stocks.groupby("cluster").mean().round(2))
+</textarea>
+<p>The first principal component explains almost all the variation in the yields; that's the parallel shift ("level") factor in fixed income. k-means finds three groups that look like value, quality-growth and blend stocks, without being told those labels exist.</p>
+
+<div class="exercise">
+<h3>Exercise: metrics from predictions</h3>
+<p>A model flagged 12 bonds as likely to be downgraded. Using the actual outcomes and the predictions below, print the confusion-matrix counts and the metrics in this form:<br><code>TP 4  FP 2  FN 1  TN 5</code><br><code>Precision: 0.667</code><br><code>Recall: 0.800</code><br><code>Accuracy: 0.750</code><br>(Those are the correct answers here; check you can get them with scikit-learn.)</p>
+<textarea class="py" data-check="TP 4  FP 2  FN 1  TN 5|Precision: 0.667|Recall: 0.800|Accuracy: 0.750">
+from sklearn.metrics import confusion_matrix, precision_score, recall_score, accuracy_score
+
+actual    = [1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+predicted = [1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0]
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+from sklearn.metrics import confusion_matrix, precision_score, recall_score, accuracy_score
+
+actual    = [1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+predicted = [1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0]
+
+tn, fp, fn, tp = confusion_matrix(actual, predicted).ravel()
+print(f"TP {tp}  FP {fp}  FN {fn}  TN {tn}")
+print(f"Precision: {precision_score(actual, predicted):.3f}")
+print(f"Recall: {recall_score(actual, predicted):.3f}")
+print(f"Accuracy: {accuracy_score(actual, predicted):.3f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li>Every model: create, <code>fit(X_train, y_train)</code>, <code>predict(X_test)</code>.</li>
+<li>Hold out a test set; tune hyperparameters with cross-validation on the training data.</li>
+<li>Classification metrics: confusion matrix, precision, recall, accuracy, F1, ROC AUC.</li>
+<li>Overfitting shows as a gap between training and test scores.</li>
+<li>LASSO shrinks unhelpful coefficients to zero; PCA and k-means find structure without a target.</li>
+</ul>
+</main>
+</body>
+</html>

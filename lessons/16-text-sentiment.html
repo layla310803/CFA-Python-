@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text &amp; Sentiment Analysis · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="16-text-sentiment">
+<main>
+<div class="kicker">Lesson 16 · Part 2</div>
+<h1>Text &amp; Sentiment Analysis</h1>
+<p class="lede">Earnings calls, news, filings and analyst reports are text. To use them in a model, text has to be cleaned and turned into numbers. This lesson builds a headline sentiment classifier, step by step.</p>
+
+<div class="box tip"><p>The headlines in this lesson were written for teaching and are labelled by hand. Real projects use thousands of labelled documents; the steps are the same.</p></div>
+
+<h2>1. Cleaning text</h2>
+<p>Text cleaning makes different spellings of the same word look the same and removes things that carry no meaning for the task.</p>
+<textarea class="py">
+import re
+
+headline = "ACME Corp. BEATS Q3 estimates; raises 2025 guidance by 12%!"
+
+text = headline.lower()                       # one case
+text = re.sub(r"[^a-z\s]", " ", text)         # keep letters and spaces only
+tokens = text.split()                         # split into words (tokens)
+
+stop_words = {"the", "a", "an", "by", "of", "to", "and", "in", "on", "for", "corp", "q"}
+tokens = [t for t in tokens if t not in stop_words]
+
+print(tokens)
+</textarea>
+<p><code>re.sub</code> replaces text that matches a <em>regular expression</em> pattern. <code>[^a-z\s]</code> means "any character that is not a lowercase letter or a space". <strong>Stop words</strong> are very common words that rarely carry sentiment.</p>
+<div class="box warn"><p>Be careful with stop words in finance. Generic lists include "not", "no", "below" and "down", which reverse the meaning of a sentence: "profits did <em>not</em> fall". Check the list before using it.</p></div>
+
+<h2>2. The data</h2>
+<textarea class="py">
+headlines = [
+    ("Company beats earnings estimates and raises full year guidance", 1),
+    ("Revenue surges on strong demand for new products", 1),
+    ("Shares jump after record quarterly profit", 1),
+    ("Board approves larger dividend and share buyback", 1),
+    ("Margins improve as costs fall faster than expected", 1),
+    ("Upgrade to buy as outlook brightens", 1),
+    ("Strong cash flow allows early debt repayment", 1),
+    ("Sales growth accelerates in all regions", 1),
+    ("Profit beats forecasts on higher prices", 1),
+    ("Credit rating upgraded on improved leverage", 1),
+    ("New contract win boosts order backlog", 1),
+    ("Firm reports record revenue and strong margins", 1),
+    ("Guidance raised after robust holiday sales", 1),
+    ("Analysts upgrade stock on improving demand", 1),
+    ("Dividend increased for tenth consecutive year", 1),
+    ("Company misses earnings estimates and cuts guidance", 0),
+    ("Revenue falls on weak demand in key markets", 0),
+    ("Shares plunge after surprise quarterly loss", 0),
+    ("Board suspends dividend to conserve cash", 0),
+    ("Margins shrink as costs rise faster than expected", 0),
+    ("Downgrade to sell as outlook darkens", 0),
+    ("Weak cash flow raises concerns over debt", 0),
+    ("Sales decline in all regions", 0),
+    ("Profit misses forecasts on lower prices", 0),
+    ("Credit rating downgraded on rising leverage", 0),
+    ("Contract loss hits order backlog", 0),
+    ("Firm reports falling revenue and weak margins", 0),
+    ("Guidance cut after disappointing holiday sales", 0),
+    ("Analysts downgrade stock on slowing demand", 0),
+    ("Company warns of loss and announces layoffs", 0),
+]
+print(len(headlines), "headlines,", sum(label for _, label in headlines), "positive")
+</textarea>
+
+<h2>3. Bag of words: text as a table of counts</h2>
+<p>A <strong>bag of words</strong> ignores word order and counts how often each word appears in each document. The result, the <strong>document-term matrix</strong>, has one row per document and one column per word, so ordinary models can use it.</p>
+<textarea class="py">
+import pandas as pd
+from sklearn.feature_extraction.text import CountVectorizer
+
+docs = ["Profit beats forecasts",
+        "Profit misses forecasts",
+        "Revenue beats forecasts and profit rises"]
+
+vec = CountVectorizer()
+dtm = vec.fit_transform(docs)
+
+print(pd.DataFrame(dtm.toarray(), columns=vec.get_feature_names_out(), index=["doc 1", "doc 2", "doc 3"]))
+</textarea>
+<p><strong>TF-IDF</strong> (term frequency × inverse document frequency) improves on raw counts by giving less weight to words that appear in almost every document ("profit", "forecasts" here) and more to distinctive ones ("beats", "misses"). Use <code>TfidfVectorizer</code> in place of <code>CountVectorizer</code>.</p>
+<div class="box cfa"><p>Level II Quantitative Methods (big data projects) covers this pipeline: text cleansing, normalisation (lowercasing, stop words, stemming or lemmatisation), tokenisation, bag of words, the document-term matrix, n-grams and TF-IDF.</p></div>
+
+<h2>4. Training a sentiment classifier</h2>
+<textarea class="py">
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import cross_val_score
+
+headlines = [
+    ("Company beats earnings estimates and raises full year guidance", 1), ("Revenue surges on strong demand for new products", 1),
+    ("Shares jump after record quarterly profit", 1), ("Board approves larger dividend and share buyback", 1),
+    ("Margins improve as costs fall faster than expected", 1), ("Upgrade to buy as outlook brightens", 1),
+    ("Strong cash flow allows early debt repayment", 1), ("Sales growth accelerates in all regions", 1),
+    ("Profit beats forecasts on higher prices", 1), ("Credit rating upgraded on improved leverage", 1),
+    ("New contract win boosts order backlog", 1), ("Firm reports record revenue and strong margins", 1),
+    ("Guidance raised after robust holiday sales", 1), ("Analysts upgrade stock on improving demand", 1),
+    ("Dividend increased for tenth consecutive year", 1),
+    ("Company misses earnings estimates and cuts guidance", 0), ("Revenue falls on weak demand in key markets", 0),
+    ("Shares plunge after surprise quarterly loss", 0), ("Board suspends dividend to conserve cash", 0),
+    ("Margins shrink as costs rise faster than expected", 0), ("Downgrade to sell as outlook darkens", 0),
+    ("Weak cash flow raises concerns over debt", 0), ("Sales decline in all regions", 0),
+    ("Profit misses forecasts on lower prices", 0), ("Credit rating downgraded on rising leverage", 0),
+    ("Contract loss hits order backlog", 0), ("Firm reports falling revenue and weak margins", 0),
+    ("Guidance cut after disappointing holiday sales", 0), ("Analysts downgrade stock on slowing demand", 0),
+    ("Company warns of loss and announces layoffs", 0),
+]
+texts = [t for t, _ in headlines]
+labels = [s for _, s in headlines]
+
+model = make_pipeline(TfidfVectorizer(ngram_range=(1, 2)), LogisticRegression(C=10))
+scores = cross_val_score(model, texts, labels, cv=5)
+print("5-fold accuracy:", scores.round(2), f"mean {scores.mean():.2f}")
+
+model.fit(texts, labels)
+new = ["Company raises dividend after strong quarter",
+       "Shares fall as company cuts outlook",
+       "Profit rises despite weak demand"]
+for h, p in zip(new, model.predict_proba(new)[:, 1]):
+    print(f"{p:5.2f}  {h}")
+
+# Which words push the prediction most?
+vec, clf = model.named_steps["tfidfvectorizer"], model.named_steps["logisticregression"]
+words = vec.get_feature_names_out()
+order = np.argsort(clf.coef_[0])
+print("\nMost negative:", ", ".join(words[order[:6]]))
+print("Most positive:", ", ".join(words[order[-6:]]))
+</textarea>
+<p><code>ngram_range=(1, 2)</code> adds two-word phrases ("cuts guidance", "raises guidance") as features, which captures some context that single words miss. With only 30 examples, cross-validation is the honest way to estimate accuracy, and the result will vary from fold to fold.</p>
+<p>Read the results critically, because they show the limits of a small dataset:</p>
+<ul>
+<li>"Shares fall as company cuts outlook" is clearly negative, yet it scores close to 0.5. The training headlines say "falls" and "cut", not "fall" and "cuts", so the model has never seen those exact words. <em>Stemming</em> or <em>lemmatisation</em> (reducing words to a root form) and more training data both help.</li>
+<li>"year" appears among the most positive words only because it happened to occur in positive headlines. With little data, models pick up accidental patterns like this.</li>
+<li>The mixed headline "Profit rises despite weak demand" scores below 0.5. A bag-of-words model weighs the words it knows and has no real understanding of "despite". That is the reason larger language models are used for harder text tasks.</li>
+</ul>
+
+<h2>5. A dictionary approach</h2>
+<p>Without labelled data you can still score sentiment by counting words from positive and negative word lists. In finance the standard lists are the Loughran–McDonald dictionaries, built from company filings, because general-purpose lists misclassify words like "liability" or "tax" as negative.</p>
+<textarea class="py">
+import re
+
+positive = {"beat", "beats", "raise", "raises", "raised", "strong", "record", "growth", "upgrade", "upgraded", "improve", "improves", "gain", "gains", "surge", "surges"}
+negative = {"miss", "misses", "cut", "cuts", "weak", "loss", "decline", "downgrade", "downgraded", "fall", "falls", "warn", "warns", "impairment", "layoffs"}
+
+def tone(text):
+    words = re.sub(r"[^a-z\s]", " ", text.lower()).split()
+    pos = sum(w in positive for w in words)
+    neg = sum(w in negative for w in words)
+    return (pos - neg) / max(pos + neg, 1)        # between -1 and +1
+
+for h in ["Record revenue and strong growth; company raises guidance",
+          "Company warns of impairment and layoffs after weak quarter",
+          "Revenue growth offset by margin decline"]:
+    print(f"{tone(h):+.2f}  {h}")
+</textarea>
+<p>Dictionary scores are transparent and need no training data, but they miss context and negation. Machine-learning classifiers adapt to the data but need labelled examples. Many analysts use both.</p>
+
+<div class="exercise">
+<h3>Exercise: tone of an earnings call</h3>
+<p>Using the <code>tone</code> function idea from section 5, compute the tone of each sentence of the earnings-call excerpt below and print the average in the form <code>Average tone: +0.17</code> (correct answer). Use the word lists provided.</p>
+<textarea class="py" data-check="Average tone: +0.17">
+import re
+
+positive = {"strong", "growth", "improved", "record", "exceeded", "confident"}
+negative = {"weak", "decline", "pressure", "uncertain", "headwinds", "lower"}
+
+call = [
+    "We delivered record revenue and strong growth in our core business.",
+    "Margins were under pressure from lower prices and currency headwinds.",
+    "Cash generation improved and exceeded our target.",
+    "The outlook for Europe remains uncertain and demand is weak.",
+    "We are confident in our strategy for next year.",
+    "Overall volumes were flat compared with last year.",
+]
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import re
+
+positive = {"strong", "growth", "improved", "record", "exceeded", "confident"}
+negative = {"weak", "decline", "pressure", "uncertain", "headwinds", "lower"}
+
+call = [
+    "We delivered record revenue and strong growth in our core business.",
+    "Margins were under pressure from lower prices and currency headwinds.",
+    "Cash generation improved and exceeded our target.",
+    "The outlook for Europe remains uncertain and demand is weak.",
+    "We are confident in our strategy for next year.",
+    "Overall volumes were flat compared with last year.",
+]
+
+def tone(text):
+    words = re.sub(r"[^a-z\s]", " ", text.lower()).split()
+    pos = sum(w in positive for w in words)
+    neg = sum(w in negative for w in words)
+    return (pos - neg) / max(pos + neg, 1)
+
+scores = [tone(s) for s in call]
+print([round(s, 2) for s in scores])
+print(f"Average tone: {sum(scores) / len(scores):+.2f}")
+</textarea>
+</details>
+</div>
+
+<h2>What to learn next</h2>
+<p>You have now covered the main topics of the Level II Python module: preparing data, visualising it, regression, classification and its metrics, neural networks, and text analysis. From here:</p>
+<ul>
+<li>Install Python locally (python.org or Anaconda) and repeat these lessons on real data, for example prices and fundamentals downloaded as CSV files.</li>
+<li>Work through CFA Institute's own module materials, which may use different libraries (such as Keras for neural networks) for the same ideas.</li>
+<li>Read the scikit-learn user guide sections on model evaluation and cross-validation; they explain the pitfalls in more depth.</li>
+</ul>
+
+<h2>Summary</h2>
+<ul>
+<li>Clean text: lowercase, remove punctuation, tokenise, remove stop words (carefully).</li>
+<li>Turn text into numbers with a bag of words (<code>CountVectorizer</code>) or TF-IDF (<code>TfidfVectorizer</code>); n-grams add short phrases.</li>
+<li>Any classifier can then be trained on the document-term matrix; evaluate with cross-validation.</li>
+<li>Dictionary methods (e.g. Loughran–McDonald) score tone without training data.</li>
+</ul>
+</main>
+</body>
+</html>
