@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hello, Finance · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="01-hello-finance">
+<main>
+<div class="kicker">Lesson 1</div>
+<h1>Hello, Finance</h1>
+<p class="lede">Your first lines of Python: showing output, storing numbers in variables, and formatting money and percentages.</p>
+
+<h2>What is a program?</h2>
+<p>A program is a list of instructions. Python reads them <strong>from top to bottom, one line at a time</strong>. That's the single most important idea in programming. If you can follow a calculation on paper step by step, you can write it in Python.</p>
+
+<h2>1. Printing</h2>
+<p><code>print()</code> shows something on the screen. Press <strong>▶ Run</strong>:</p>
+<textarea class="py">
+print("Hello, CFA candidate!")
+print(2 + 3)
+</textarea>
+<p>Text inside quotes is called a <strong>string</strong>. Numbers don't need quotes, and Python works them out for you.</p>
+
+<h2>2. Variables</h2>
+<p>A <strong>variable</strong> is a name that holds a value, like a labelled cell in Excel. The <code>=</code> sign means <em>"store this value under this name"</em>. It does not mean "equals" as in math.</p>
+<textarea class="py">
+ticker = "AAPL"
+shares = 100
+price = 189.50
+
+position_value = shares * price
+print(ticker)
+print(position_value)
+</textarea>
+<table>
+<tr><th>Type</th><th>Example</th><th>Used for</th></tr>
+<tr><td><code>str</code> (string)</td><td><code>"AAPL"</code></td><td>Text: tickers, names</td></tr>
+<tr><td><code>int</code> (integer)</td><td><code>100</code></td><td>Whole numbers: shares, years</td></tr>
+<tr><td><code>float</code></td><td><code>189.50</code>, <code>0.07</code></td><td>Decimals: prices, rates</td></tr>
+<tr><td><code>bool</code></td><td><code>True</code>, <code>False</code></td><td>Yes/no answers</td></tr>
+</table>
+<div class="box tip"><p><strong>Naming rules:</strong> use lowercase words joined by underscores (<code>position_value</code>), no spaces, and don't start with a number. Good names make your code read like a sentence.</p></div>
+<div class="box warn"><p><strong>Rates are decimals.</strong> Write 7% as <code>0.07</code>, not <code>7</code>. This is the #1 beginner bug in finance code.</p></div>
+
+<h2>3. Comments</h2>
+<p>Anything after <code>#</code> is a <strong>comment</strong>. Python ignores it, so it's a note for humans.</p>
+<textarea class="py">
+# Coupon payment on a bond
+face_value = 1000      # par value in dollars
+coupon_rate = 0.05     # 5% annual coupon
+print(face_value * coupon_rate)
+</textarea>
+
+<h2>4. f-strings: mixing text and numbers</h2>
+<p>Put an <code>f</code> before the quotes and drop variables inside <code>{ }</code>. Add a <strong>format code</strong> after a colon to control how the number looks:</p>
+<textarea class="py">
+price = 1234567.891
+rate = 0.0725
+
+print(f"Price: {price}")
+print(f"Price: ${price:,.2f}")    # comma separators, 2 decimals
+print(f"Rate: {rate:.2%}")        # shows as a percentage
+print(f"Rate: {rate:.4f}")        # 4 decimals
+</textarea>
+<table>
+<tr><th>Code</th><th>Meaning</th><th>Output</th></tr>
+<tr><td><code>{x:,.2f}</code></td><td>commas, 2 decimals</td><td>1,234,567.89</td></tr>
+<tr><td><code>{x:.2%}</code></td><td>multiply by 100, add %</td><td>7.25%</td></tr>
+<tr><td><code>{x:.4f}</code></td><td>4 decimals</td><td>0.0725</td></tr>
+</table>
+<div class="box cfa"><p>On the exam you round to 2 decimals for money and usually 2 decimals for percentages. <code>:,.2f</code> and <code>:.2%</code> are how you do it in Python.</p></div>
+
+<h2>5. Getting input from the user</h2>
+<p><code>input()</code> asks the user to type something. It <strong>always gives back a string</strong>, so convert it with <code>float()</code> or <code>int()</code> before doing math:</p>
+<textarea class="py">
+amount = float(input("How much are you investing? "))
+print(f"You are investing ${amount:,.2f}")
+print(f"After a 10% gain you'd have ${amount * 1.10:,.2f}")
+</textarea>
+
+<h2>6. Reading errors</h2>
+<p>Errors are normal, even for professionals. Read the <strong>last line</strong> first: it says what went wrong. Run this broken code:</p>
+<textarea class="py">
+price = 50
+print(prcie)
+</textarea>
+<table>
+<tr><th>Error</th><th>Usual cause</th></tr>
+<tr><td><code>NameError</code></td><td>Misspelled variable, or used before it was created</td></tr>
+<tr><td><code>SyntaxError</code></td><td>Typo: a missing quote, bracket or colon</td></tr>
+<tr><td><code>TypeError</code></td><td>Mixing types, e.g. <code>"5" + 3</code></td></tr>
+<tr><td><code>ValueError</code></td><td>e.g. <code>float("abc")</code></td></tr>
+<tr><td><code>IndentationError</code></td><td>Wrong spaces at the start of a line</td></tr>
+</table>
+
+<div class="exercise">
+<h3>Exercise: market value of a position</h3>
+<p>You own <strong>250 shares</strong> at <strong>$48.30</strong> each. Store both in variables, calculate the market value, and print it as <code>Market value: $12,075.00</code>.</p>
+<textarea class="py" data-check="Market value: $12,075.00">
+shares = 0     # change me
+price = 0      # change me
+
+# calculate and print the market value below
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+shares = 250
+price = 48.30
+market_value = shares * price
+print(f"Market value: ${market_value:,.2f}")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: coupon payment</h3>
+<p>A bond has a face value of <strong>$1,000</strong> and an annual coupon rate of <strong>6.5%</strong>, paid <strong>semi-annually</strong>. Print the size of each coupon payment as <code>Coupon: $32.50</code>.</p>
+<textarea class="py" data-check="Coupon: $32.50">
+face_value = 1000
+coupon_rate = 0.065
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+face_value = 1000
+coupon_rate = 0.065
+payments_per_year = 2
+coupon = face_value * coupon_rate / payments_per_year
+print(f"Coupon: ${coupon:,.2f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li><code>print()</code> shows output, and Python runs lines top to bottom.</li>
+<li>Variables store values: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code>.</li>
+<li>Write rates as decimals (<code>0.07</code>).</li>
+<li>f-strings format output: <code>{x:,.2f}</code> for money, <code>{x:.2%}</code> for percentages.</li>
+<li><code>input()</code> returns text, so wrap it in <code>float()</code> to do math.</li>
+</ul>
+</main>
+</body>
+</html>

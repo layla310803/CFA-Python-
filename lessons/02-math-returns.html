@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Math &amp; Returns · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="02-math-returns">
+<main>
+<div class="kicker">Lesson 2</div>
+<h1>Math &amp; Returns</h1>
+<p class="lede">Python as a financial calculator: arithmetic operators, holding period returns, compounding and effective annual rates.</p>
+
+<h2>1. Arithmetic operators</h2>
+<textarea class="py">
+print(10 + 3)    # add          -> 13
+print(10 - 3)    # subtract     -> 7
+print(10 * 3)    # multiply     -> 30
+print(10 / 3)    # divide       -> 3.333...
+print(10 // 3)   # whole-number division -> 3
+print(10 % 3)    # remainder    -> 1
+print(2 ** 10)   # power        -> 1024
+</textarea>
+<p>Python follows normal math order: brackets, then powers, then <code>* /</code>, then <code>+ -</code>. <strong>When in doubt, add brackets.</strong></p>
+<textarea class="py">
+print(1 + 0.05 ** 2)     # 1.0025 : power happens first
+print((1 + 0.05) ** 2)   # 1.1025 : what you usually want in finance
+</textarea>
+<div class="box tip"><p>In Python, <code>**</code> is "to the power of", like <code>^</code> in Excel. <code>^</code> means something else in Python, so don't use it for powers!</p></div>
+
+<h2>2. Holding period return (HPR)</h2>
+<div class="formula">HPR = (P₁ − P₀ + D₁) / P₀</div>
+<p>You buy a stock at $48, it pays a $1.50 dividend, and you sell at $52:</p>
+<textarea class="py">
+p0 = 48.00     # beginning price
+p1 = 52.00     # ending price
+d1 = 1.50      # dividend received
+
+hpr = (p1 - p0 + d1) / p0
+print(f"Holding period return: {hpr:.2%}")
+</textarea>
+<div class="box cfa"><p>Holding period return appears in Quantitative Methods (rates and returns) and again in Portfolio Management. Notice that the formula reads almost the same in Python as on paper.</p></div>
+
+<h2>3. Compounding: future value</h2>
+<div class="formula">FV = PV × (1 + r)ᴺ</div>
+<textarea class="py">
+pv = 1000
+r = 0.07
+n = 5
+
+fv = pv * (1 + r) ** n
+print(f"FV after {n} years: ${fv:,.2f}")
+</textarea>
+<p>And the other way round, the present value of a future amount:</p>
+<div class="formula">PV = FV / (1 + r)ᴺ</div>
+<textarea class="py">
+fv = 10000
+r = 0.06
+n = 8
+pv = fv / (1 + r) ** n
+print(f"PV: ${pv:,.2f}")
+</textarea>
+
+<h2>4. The math module: continuous compounding</h2>
+<p>Some functions need to be <strong>imported</strong> first. The <code>math</code> module gives you <code>exp</code>, <code>log</code> (natural log, ln) and <code>sqrt</code>:</p>
+<div class="formula">FV = PV × e^(r × N)        continuously compounded return = ln(P₁ / P₀)</div>
+<textarea class="py">
+import math
+
+pv = 1000
+r = 0.07
+n = 5
+fv_continuous = pv * math.exp(r * n)
+print(f"Continuous compounding FV: ${fv_continuous:,.2f}")
+
+# Continuously compounded return from prices
+p0, p1 = 50, 55
+r_cc = math.log(p1 / p0)
+print(f"Continuously compounded return: {r_cc:.4%}")
+print(f"Square root of 252: {math.sqrt(252):.4f}")
+</textarea>
+<p>Notice <code>p0, p1 = 50, 55</code>: this assigns two variables at once.</p>
+
+<h2>5. Effective annual rate (EAR)</h2>
+<div class="formula">EAR = (1 + r / m)ᵐ − 1        where m = compounding periods per year</div>
+<textarea class="py">
+stated_rate = 0.12
+m = 12   # monthly
+
+ear = (1 + stated_rate / m) ** m - 1
+print(f"Stated {stated_rate:.0%} compounded monthly = EAR of {ear:.4%}")
+</textarea>
+
+<h2>6. Rounding</h2>
+<p>f-strings only change how a number is <em>displayed</em>. To actually round the value, use <code>round(number, decimals)</code>:</p>
+<textarea class="py">
+x = 1043.2947667
+print(round(x, 2))
+print(round(x))
+</textarea>
+
+<div class="exercise">
+<h3>Exercise: EAR with quarterly compounding</h3>
+<p>A bank quotes <strong>8%</strong> compounded <strong>quarterly</strong>. Calculate the EAR and print it as <code>EAR: 8.24%</code>.</p>
+<textarea class="py" data-check="EAR: 8.24%">
+stated_rate = 0.08
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+stated_rate = 0.08
+m = 4
+ear = (1 + stated_rate / m) ** m - 1
+print(f"EAR: {ear:.2%}")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: present value of a lump sum</h3>
+<p>You need <strong>$50,000</strong> in <strong>10 years</strong>. If you can earn <strong>5%</strong> a year, how much must you invest today? Print it as <code>Invest today: $30,695.66</code>.</p>
+<textarea class="py" data-check="Invest today: $30,695.66">
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+fv = 50000
+r = 0.05
+n = 10
+pv = fv / (1 + r) ** n
+print(f"Invest today: ${pv:,.2f}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li><code>+ - * /</code>, <code>**</code> for powers, <code>//</code> and <code>%</code> for whole-number division and remainder.</li>
+<li>Use brackets: <code>(1 + r) ** n</code>.</li>
+<li><code>import math</code> gives you <code>math.exp</code>, <code>math.log</code> and <code>math.sqrt</code>.</li>
+<li>HPR, FV, PV and EAR are each one line of Python.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capstone: Portfolio Report · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="10-capstone">
+<main>
+<div class="kicker">Lesson 10</div>
+<h1>Capstone: Portfolio Report</h1>
+<p class="lede">Bring everything together: build a performance report for a two-fund portfolio, with annualized return and risk, Sharpe ratio, maximum drawdown and a comparison with the benchmark.</p>
+
+<h2>The data</h2>
+<p>Twelve monthly returns for an equity fund, a bond fund and a benchmark. Run this once to look at it:</p>
+<textarea class="py">
+import pandas as pd
+
+data = pd.DataFrame({
+    "Equity":    [0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023],
+    "Bond":      [0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003],
+    "Benchmark": [0.025, -0.012, 0.030, 0.010, -0.040, 0.022, 0.028, -0.015, 0.012, 0.035, -0.006, 0.018],
+}, index=pd.date_range("2024-01-31", periods=12, freq="ME"))
+
+print(data)
+</textarea>
+
+<h2>Step 1: build the portfolio</h2>
+<p>A 60/40 portfolio that is rebalanced every month has a monthly return equal to the weighted average of the two funds' returns:</p>
+<textarea class="py">
+import pandas as pd
+
+data = pd.DataFrame({
+    "Equity":    [0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023],
+    "Bond":      [0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003],
+    "Benchmark": [0.025, -0.012, 0.030, 0.010, -0.040, 0.022, 0.028, -0.015, 0.012, 0.035, -0.006, 0.018],
+})
+
+weights = {"Equity": 0.60, "Bond": 0.40}
+data["Portfolio"] = sum(data[k] * w for k, w in weights.items())
+print(data["Portfolio"].round(4))
+</textarea>
+
+<h2>Step 2: the metrics, as functions</h2>
+<table>
+<tr><th>Metric</th><th>Formula</th></tr>
+<tr><td>Annual return (compounded)</td><td>Π(1 + rₜ) ^ (12 / n) − 1</td></tr>
+<tr><td>Annual volatility</td><td>monthly SD × √12</td></tr>
+<tr><td>Sharpe ratio</td><td>(annual return − Rf) / annual volatility</td></tr>
+<tr><td>Max drawdown</td><td>largest fall from a previous peak in the growth of $1</td></tr>
+<tr><td>Tracking error</td><td>SD of (portfolio − benchmark) × √12</td></tr>
+<tr><td>Information ratio</td><td>annual active return / tracking error</td></tr>
+</table>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+
+data = pd.DataFrame({
+    "Equity":    [0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023],
+    "Bond":      [0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003],
+    "Benchmark": [0.025, -0.012, 0.030, 0.010, -0.040, 0.022, 0.028, -0.015, 0.012, 0.035, -0.006, 0.018],
+})
+data["Portfolio"] = 0.6 * data["Equity"] + 0.4 * data["Bond"]
+RF = 0.03   # annual risk-free rate
+
+def annual_return(r):
+    return (1 + r).prod() ** (12 / len(r)) - 1
+
+def annual_vol(r):
+    return r.std() * np.sqrt(12)          # pandas .std() is the sample SD
+
+def sharpe(r, rf=RF):
+    return (annual_return(r) - rf) / annual_vol(r)
+
+def max_drawdown(r):
+    growth = (1 + r).cumprod()
+    peak = growth.cummax()                # highest value so far
+    drawdown = growth / peak - 1
+    return drawdown.min()
+
+report = pd.DataFrame({
+    "Ann. return": data.apply(annual_return),
+    "Ann. vol":    data.apply(annual_vol),
+    "Sharpe":      data.apply(sharpe),
+    "Max DD":      data.apply(max_drawdown),
+})
+print(report.round(4))
+
+active = data["Portfolio"] - data["Benchmark"]
+te = active.std() * np.sqrt(12)
+ir = (annual_return(data["Portfolio"]) - annual_return(data["Benchmark"])) / te
+print(f"\nTracking error:    {te:.2%}")
+print(f"Information ratio: {ir:.2f}")
+</textarea>
+<div class="box cfa"><p>These are the exact measures from Portfolio Management and from performance evaluation at Levels II and III. Using the difference in compounded returns as the "active return" is a common simplification. Some textbooks use the mean of the monthly active returns instead.</p></div>
+
+<h2>Step 3: write the report</h2>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+
+data = pd.DataFrame({
+    "Equity":    [0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023],
+    "Bond":      [0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003],
+    "Benchmark": [0.025, -0.012, 0.030, 0.010, -0.040, 0.022, 0.028, -0.015, 0.012, 0.035, -0.006, 0.018],
+})
+data["Portfolio"] = 0.6 * data["Equity"] + 0.4 * data["Bond"]
+
+ann = lambda r: (1 + r).prod() ** (12 / len(r)) - 1
+vol = lambda r: r.std() * np.sqrt(12)
+
+p, b = data["Portfolio"], data["Benchmark"]
+print("=" * 44)
+print("   60/40 PORTFOLIO: 12-MONTH REPORT")
+print("=" * 44)
+print(f"{'':20}{'Portfolio':>12}{'Benchmark':>12}")
+print(f"{'Annual return':20}{ann(p):>12.2%}{ann(b):>12.2%}")
+print(f"{'Annual volatility':20}{vol(p):>12.2%}{vol(b):>12.2%}")
+print(f"{'Sharpe (Rf 3%)':20}{(ann(p)-0.03)/vol(p):>12.2f}{(ann(b)-0.03)/vol(b):>12.2f}")
+print(f"{'Best month':20}{p.max():>12.2%}{b.max():>12.2%}")
+print(f"{'Worst month':20}{p.min():>12.2%}{b.min():>12.2%}")
+print("=" * 44)
+verdict = "OUTPERFORMED" if ann(p) > ann(b) else "UNDERPERFORMED"
+print(f"The portfolio {verdict} the benchmark by {abs(ann(p) - ann(b)):.2%}.")
+</textarea>
+<p><code>lambda</code> is a short way to write a one-line function: <code>ann = lambda r: ...</code> does the same job as <code>def ann(r): return ...</code>.</p>
+
+<div class="exercise">
+<h3>Final challenge: find the best mix</h3>
+<p>Try equity weights from 0% to 100% in steps of 10%, with the rest in bonds. For each mix, compute the Sharpe ratio, using the same functions and a 3% risk-free rate. Print a table and finish with the best mix, in the form <code>Best equity weight: 70%</code> (or whatever you find). The checker only checks that you printed a line starting with "Best equity weight:".</p>
+<textarea class="py" data-check="Best equity weight:">
+import numpy as np
+import pandas as pd
+
+equity = pd.Series([0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023])
+bond   = pd.Series([0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003])
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import numpy as np
+import pandas as pd
+
+equity = pd.Series([0.032, -0.018, 0.041, 0.012, -0.052, 0.027, 0.035, -0.021, 0.015, 0.044, -0.009, 0.023])
+bond   = pd.Series([0.004, 0.006, -0.002, 0.005, 0.009, 0.001, -0.003, 0.007, 0.004, -0.001, 0.006, 0.003])
+
+def sharpe(r, rf=0.03):
+    ann = (1 + r).prod() ** (12 / len(r)) - 1
+    return (ann - rf) / (r.std() * np.sqrt(12))
+
+best_w, best_s = None, -np.inf
+for pct in range(0, 101, 10):
+    w = pct / 100
+    s = sharpe(w * equity + (1 - w) * bond)
+    print(f"Equity {pct:3d}%  Sharpe {s:6.2f}")
+    if s > best_s:
+        best_w, best_s = pct, s
+
+print(f"Best equity weight: {best_w}%  (Sharpe {best_s:.2f})")
+</textarea>
+</details>
+</div>
+
+<h2>🎓 Congratulations!</h2>
+<p>You've gone from <code>print("Hello")</code> to a portfolio analytics report. You now know variables, math, decisions, loops, lists, dictionaries, functions, NumPy and pandas, and how each one maps to CFA formulas.</p>
+<h3>Where to go next</h3>
+<ul>
+<li><strong>Install Python on your computer.</strong> Download it from python.org, or use the free Anaconda distribution, which comes with NumPy, pandas and Jupyter notebooks.</li>
+<li><strong>Use real data.</strong> Download price history as a CSV and load it with <code>pd.read_csv</code>.</li>
+<li><strong>Charts.</strong> Learn <code>matplotlib</code> to plot growth of $1, drawdowns and efficient frontiers.</li>
+<li><strong>Rebuild your exam formulas.</strong> Writing a formula as a Python function is one of the best ways to really understand it.</li>
+</ul>
+</main>
+</body>
+</html>

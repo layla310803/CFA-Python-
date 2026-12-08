@@ -1,0 +1,212 @@
+// Python for CFA Candidates: shared page logic.
+// Turns every <textarea class="py"> into a runnable Python editor (Python runs
+// in the browser via Pyodide), builds the lesson menu, and tracks progress.
+
+const LESSONS = [
+  { slug: "01-hello-finance", title: "Hello, Finance", blurb: "print, variables, number types and formatting money." },
+  { slug: "02-math-returns", title: "Math & Returns", blurb: "Operators, holding period return, compounding, EAR." },
+  { slug: "03-decisions", title: "Making Decisions", blurb: "if / elif / else for NPV rules, margin calls and ratings." },
+  { slug: "04-loops", title: "Loops & Time Value", blurb: "Grow money year by year and build an amortization schedule." },
+  { slug: "05-lists-dicts", title: "Lists & Dictionaries", blurb: "Return series, arithmetic vs geometric mean, portfolio weights." },
+  { slug: "06-functions", title: "Functions: PV, FV, NPV, IRR", blurb: "Write your own financial calculator." },
+  { slug: "07-bonds", title: "Fixed Income", blurb: "Bond price, YTM, Macaulay and modified duration." },
+  { slug: "08-statistics", title: "Statistics & Risk", blurb: "Variance, standard deviation, correlation, Sharpe ratio." },
+  { slug: "09-numpy-pandas", title: "NumPy & pandas", blurb: "The professional toolkit: arrays and DataFrames of prices." },
+  { slug: "10-capstone", title: "Capstone: Portfolio Report", blurb: "Annualized return, volatility, Sharpe and max drawdown." },
+];
+
+const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js";
+const STORE_KEY = "pycfa-done";
+
+// ---------- progress ----------
+function getDone() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { return []; }
+}
+function setDone(list) { localStorage.setItem(STORE_KEY, JSON.stringify(list)); }
+function isDone(slug) { return getDone().includes(slug); }
+function toggleDone(slug) {
+  const d = getDone();
+  setDone(d.includes(slug) ? d.filter(s => s !== slug) : [...d, slug]);
+}
+
+// ---------- Pyodide ----------
+let pyPromise = null;
+function loadPython() {
+  if (!pyPromise) {
+    pyPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = PYODIDE_URL;
+      s.onload = async () => {
+        try { resolve(await loadPyodide()); } catch (e) { reject(e); }
+      };
+      s.onerror = () => reject(new Error("Could not download Python. Check your internet connection and reload."));
+      document.head.appendChild(s);
+    });
+  }
+  return pyPromise;
+}
+
+function cleanTraceback(msg) {
+  // Hide Pyodide's internal frames; keep the learner's own lines and the error.
+  const lines = msg.split("\n");
+  const start = lines.findIndex(l => l.includes('File "<exec>"'));
+  if (start === -1) return lines.filter(l => l.trim()).slice(-1).join("\n");
+  return ["Traceback (most recent call last):", ...lines.slice(start)].join("\n").trim();
+}
+
+async function runCode(code, outEl, statusEl) {
+  outEl.textContent = "";
+  outEl.classList.add("show");
+  statusEl.textContent = "Starting Python (first run takes a few seconds)…";
+  let out = "";
+  const write = s => { out += s + "\n"; outEl.textContent = out; };
+  try {
+    const py = await loadPython();
+    statusEl.textContent = "Running…";
+    py.setStdout({ batched: write });
+    py.setStderr({ batched: write });
+    py.setStdin({ stdin: () => {
+      const v = window.prompt("Your program is asking for input:");
+      return v === null ? "" : v;
+    }});
+    if (/import\s+(numpy|pandas)|from\s+(numpy|pandas)/.test(code)) {
+      statusEl.textContent = "Loading numpy / pandas…";
+      await py.loadPackagesFromImports(code);
+      statusEl.textContent = "Running…";
+    }
+    const globals = py.globals.get("dict")();
+    await py.runPythonAsync(code, { globals });
+    globals.destroy();
+    if (!out) outEl.textContent = "(no output; did you forget print()?)";
+    statusEl.textContent = "Done ✓";
+    return { ok: true, out };
+  } catch (e) {
+    const span = document.createElement("span");
+    span.className = "err";
+    span.textContent = cleanTraceback(String(e.message || e));
+    outEl.appendChild(span);
+    statusEl.textContent = "Error: read the last line for the cause";
+    return { ok: false, out };
+  }
+}
+
+function buildRunner(ta) {
+  const original = ta.value.replace(/^\n/, "").replace(/\s+$/, "");
+  ta.value = original;
+  ta.spellcheck = false;
+  ta.rows = Math.max(3, original.split("\n").length + 1);
+
+  const wrap = document.createElement("div");
+  wrap.className = "runner";
+  ta.replaceWith(wrap);
+  wrap.appendChild(ta);
+
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const run = document.createElement("button");
+  run.className = "run"; run.textContent = "▶ Run";
+  const reset = document.createElement("button");
+  reset.className = "reset"; reset.textContent = "Reset";
+  const status = document.createElement("span");
+  status.className = "status"; status.textContent = "Edit the code, then press Run (or Ctrl+Enter)";
+  bar.append(run, reset, status);
+
+  const out = document.createElement("pre");
+  out.className = "out";
+  const verdict = document.createElement("div");
+  verdict.className = "verdict";
+  wrap.append(bar, out, verdict);
+
+  const checks = ta.dataset.check ? ta.dataset.check.split("|") : null;
+
+  const go = async () => {
+    run.disabled = true;
+    verdict.className = "verdict";
+    const res = await runCode(ta.value, out, status);
+    run.disabled = false;
+    if (checks) {
+      const missing = checks.filter(c => !res.out.includes(c));
+      if (res.ok && missing.length === 0) {
+        verdict.className = "verdict ok";
+        verdict.textContent = "✅ Correct! Nice work.";
+      } else {
+        verdict.className = "verdict no";
+        verdict.textContent = res.ok
+          ? `Not quite yet: the output should contain “${missing[0]}”. Keep going!`
+          : "Fix the error first, then run again.";
+      }
+    }
+  };
+  run.addEventListener("click", go);
+  reset.addEventListener("click", () => {
+    ta.value = original; out.classList.remove("show"); verdict.className = "verdict";
+    status.textContent = "Reset to the original code";
+  });
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); return; }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const { selectionStart: a, selectionEnd: b } = ta;
+      ta.setRangeText("    ", a, b, "end");
+    }
+  });
+}
+
+// ---------- page chrome ----------
+function header(prefix) {
+  const done = getDone().length;
+  const h = document.createElement("header");
+  h.className = "site";
+  h.innerHTML = `<div class="inner">
+    <a class="brand" href="${prefix}index.html">Python <span>for CFA</span></a>
+    <span class="progress">${done} / ${LESSONS.length} lessons complete</span></div>`;
+  document.body.prepend(h);
+}
+
+function lessonPage(slug) {
+  const i = LESSONS.findIndex(l => l.slug === slug);
+  const main = document.querySelector("main");
+  const layout = document.createElement("div");
+  layout.className = "layout";
+  main.replaceWith(layout);
+
+  const nav = document.createElement("nav");
+  nav.className = "toc";
+  nav.innerHTML = "<ol>" + LESSONS.map((l, j) =>
+    `<li><a href="${l.slug}.html" class="${j === i ? "current" : ""} ${isDone(l.slug) ? "done" : ""}">${j + 1}. ${l.title}</a></li>`
+  ).join("") + "</ol>";
+  layout.append(nav, main);
+
+  const pager = document.createElement("div");
+  pager.className = "pager";
+  const prev = i > 0 ? `<a href="${LESSONS[i - 1].slug}.html">← ${LESSONS[i - 1].title}</a>` : `<a href="../index.html">← All lessons</a>`;
+  const next = i < LESSONS.length - 1 ? `<a href="${LESSONS[i + 1].slug}.html">${LESSONS[i + 1].title} →</a>` : `<a href="../index.html">Back to home →</a>`;
+  const btn = document.createElement("button");
+  btn.className = "complete";
+  const paint = () => {
+    btn.classList.toggle("is-done", isDone(slug));
+    btn.textContent = isDone(slug) ? "✓ Lesson complete" : "Mark lesson complete";
+  };
+  paint();
+  btn.addEventListener("click", () => { toggleDone(slug); paint(); location.reload(); });
+  pager.innerHTML = prev;
+  pager.append(btn);
+  pager.insertAdjacentHTML("beforeend", next);
+  main.append(pager);
+  header("../");
+  document.title = `${i + 1}. ${LESSONS[i].title} · Python for CFA`;
+}
+
+function homePage() {
+  header("");
+  const cards = document.querySelector(".cards");
+  cards.innerHTML = LESSONS.map((l, j) => `
+    <a class="card ${isDone(l.slug) ? "done" : ""}" href="lessons/${l.slug}.html">
+      <div class="num">Lesson ${j + 1}</div><h3>${l.title}</h3><p>${l.blurb}</p></a>`).join("");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const slug = document.body.dataset.lesson;
+  if (slug) lessonPage(slug); else homePage();
+  document.querySelectorAll("textarea.py").forEach(buildRunner);
+});

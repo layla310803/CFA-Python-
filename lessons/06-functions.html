@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Functions: PV, FV, NPV, IRR · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="06-functions">
+<main>
+<div class="kicker">Lesson 6</div>
+<h1>Functions: PV, FV, NPV, IRR</h1>
+<p class="lede">A function packages a calculation under a name so you can reuse it. By the end of this lesson you'll have built your own BA II Plus in Python.</p>
+
+<h2>1. Defining a function</h2>
+<textarea class="py">
+def future_value(pv, rate, n):
+    fv = pv * (1 + rate) ** n
+    return fv
+
+print(future_value(1000, 0.07, 5))
+print(future_value(2500, 0.04, 10))
+</textarea>
+<ul>
+<li><code>def</code> starts a function, followed by its name and its <strong>parameters</strong> (the inputs) in brackets.</li>
+<li>The body is indented.</li>
+<li><code>return</code> sends the answer back to whoever called the function.</li>
+</ul>
+<div class="box warn"><p><code>return</code> is not the same as <code>print</code>. <code>print</code> only shows a value. <code>return</code> hands it back so you can store it or use it in more math: <code>x = future_value(...)</code>.</p></div>
+
+<h2>2. Default values and named arguments</h2>
+<textarea class="py">
+def future_value(pv, rate, n, m=1):
+    """FV with m compounding periods per year (default: annual)."""
+    return pv * (1 + rate / m) ** (n * m)
+
+print(f"{future_value(1000, 0.08, 5):,.2f}")          # annual
+print(f"{future_value(1000, 0.08, 5, m=12):,.2f}")    # monthly
+print(f"{future_value(rate=0.08, n=5, pv=1000):,.2f}") # any order by name
+</textarea>
+<p>The text in triple quotes is a <strong>docstring</strong>: a short description of what the function does.</p>
+
+<h2>3. Present value of an annuity, and loan payments</h2>
+<div class="formula">PV annuity = PMT × [1 − (1 + r)^−N] / r          PMT = PV × r / [1 − (1 + r)^−N]</div>
+<textarea class="py">
+def pv_annuity(pmt, r, n):
+    return pmt * (1 - (1 + r) ** -n) / r
+
+def payment(pv, r, n):
+    return pv * r / (1 - (1 + r) ** -n)
+
+print(f"PV of $1,000/yr for 20 yrs at 5%: ${pv_annuity(1000, 0.05, 20):,.2f}")
+
+# 30-year $300,000 mortgage at 6%, monthly payments
+monthly = payment(300000, 0.06 / 12, 30 * 12)
+print(f"Monthly mortgage payment: ${monthly:,.2f}")
+</textarea>
+
+<h2>4. NPV</h2>
+<div class="formula">NPV = Σ CFₜ / (1 + r)ᵗ,   t = 0 … N   (CF₀ is usually negative)</div>
+<textarea class="py">
+def npv(rate, cash_flows):
+    total = 0
+    for t, cf in enumerate(cash_flows):
+        total += cf / (1 + rate) ** t
+    return total
+
+project = [-1000, 300, 400, 500]
+print(f"NPV at 8%:  {npv(0.08, project):,.2f}")
+print(f"NPV at 12%: {npv(0.12, project):,.2f}")
+</textarea>
+<div class="box warn"><p>Excel's <code>NPV()</code> function treats the <em>first</em> cash flow as time 1, which surprises many analysts. Our function treats it as time 0, the way the CFA curriculum and your calculator's NPV worksheet do.</p></div>
+
+<h2>5. IRR: a function that uses another function</h2>
+<p>IRR is the rate where NPV = 0. There's no direct formula, so we <strong>search</strong> for it with the <em>bisection method</em>: start with a low and a high rate and repeatedly halve the gap.</p>
+<textarea class="py">
+def npv(rate, cash_flows):
+    return sum(cf / (1 + rate) ** t for t, cf in enumerate(cash_flows))
+
+def irr(cash_flows, low=-0.99, high=1.0, tol=1e-10):
+    for _ in range(200):
+        mid = (low + high) / 2
+        if npv(mid, cash_flows) > 0:
+            low = mid       # NPV still positive, so the IRR is higher
+        else:
+            high = mid
+        if high - low < tol:
+            break
+    return mid
+
+project = [-1000, 300, 400, 500]
+print(f"IRR: {irr(project):.2%}")
+print(f"Check, NPV at IRR: {npv(irr(project), project):.6f}")
+</textarea>
+<p>This works for normal projects (one outflow, then inflows), where NPV falls as the rate rises. <code>1e-10</code> is scientific notation for 0.0000000001. <code>_</code> is a variable name for "I don't need this value".</p>
+<div class="box cfa"><p>Corporate Issuers: NPV and IRR give the same accept/reject answer for a single conventional project, but they can rank mutually exclusive projects differently. When they conflict, NPV wins.</p></div>
+
+<h2>6. Returning several values</h2>
+<textarea class="py">
+def mean_and_range(values):
+    return sum(values) / len(values), max(values) - min(values)
+
+avg, spread = mean_and_range([0.04, 0.09, -0.02, 0.07])
+print(f"mean {avg:.2%}, range {spread:.2%}")
+</textarea>
+
+<div class="exercise">
+<h3>Exercise: retirement savings function</h3>
+<p>Write a function <code>fv_annuity(pmt, r, n)</code> that returns the future value of an ordinary annuity: <code>PMT × ((1 + r)ᴺ − 1) / r</code>. Use it for <strong>$6,000 a year</strong> for <strong>30 years</strong> at <strong>7%</strong>, and print <code>Retirement fund: $566,764.72</code>.</p>
+<textarea class="py" data-check="Retirement fund: $566,764.72">
+def fv_annuity(pmt, r, n):
+    pass   # replace this line
+
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+def fv_annuity(pmt, r, n):
+    return pmt * ((1 + r) ** n - 1) / r
+
+fund = fv_annuity(6000, 0.07, 30)
+print(f"Retirement fund: ${fund:,.2f}")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: which project?</h3>
+<p>Using the <code>npv</code> function and a 10% discount rate, compare:<br>Project A: <code>[-5000, 1500, 2000, 2500, 1000]</code><br>Project B: <code>[-5000, 3000, 2000, 1000, 500]</code><br>Print each NPV to 2 decimals, then print <code>Choose A</code> or <code>Choose B</code>.</p>
+<textarea class="py" data-check="Choose A">
+def npv(rate, cash_flows):
+    return sum(cf / (1 + rate) ** t for t, cf in enumerate(cash_flows))
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+def npv(rate, cash_flows):
+    return sum(cf / (1 + rate) ** t for t, cf in enumerate(cash_flows))
+
+a = npv(0.10, [-5000, 1500, 2000, 2500, 1000])
+b = npv(0.10, [-5000, 3000, 2000, 1000, 500])
+print(f"NPV A: {a:,.2f}")
+print(f"NPV B: {b:,.2f}")
+if a > b:
+    print("Choose A")
+else:
+    print("Choose B")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li><code>def name(inputs):</code> then an indented body, then <code>return</code> the answer.</li>
+<li>Default values (<code>m=1</code>) make inputs optional.</li>
+<li>Functions can call other functions. <code>irr</code> uses <code>npv</code>.</li>
+<li>When there's no direct formula, search for the answer numerically (bisection).</li>
+</ul>
+</main>
+</body>
+</html>

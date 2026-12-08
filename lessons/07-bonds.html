@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixed Income · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="07-bonds">
+<main>
+<div class="kicker">Lesson 7</div>
+<h1>Fixed Income</h1>
+<p class="lede">Put everything together to value bonds: price from yield, yield from price, and measure interest-rate risk with duration.</p>
+
+<h2>1. Bond cash flows</h2>
+<p>A 5-year, 6% annual-coupon bond with $1,000 face value pays $60 a year, plus $1,000 at maturity. Let's build that cash-flow list:</p>
+<textarea class="py">
+face = 1000
+coupon_rate = 0.06
+n = 5
+
+cash_flows = [face * coupon_rate] * n    # [60, 60, 60, 60, 60]
+cash_flows[-1] += face                   # last one also repays face value
+print(cash_flows)
+</textarea>
+<p><code>[x] * n</code> makes a list with <code>x</code> repeated n times.</p>
+
+<h2>2. Bond price from yield</h2>
+<div class="formula">Price = Σ CFₜ / (1 + YTM)ᵗ</div>
+<textarea class="py">
+def bond_cash_flows(face, coupon_rate, n, freq=1):
+    """Cash flows per period. freq = coupon payments per year."""
+    periods = n * freq
+    flows = [face * coupon_rate / freq] * periods
+    flows[-1] += face
+    return flows
+
+def bond_price(face, coupon_rate, ytm, n, freq=1):
+    flows = bond_cash_flows(face, coupon_rate, n, freq)
+    y = ytm / freq
+    return sum(cf / (1 + y) ** t for t, cf in enumerate(flows, start=1))
+
+print(f"6% coupon, 5% YTM:  {bond_price(1000, 0.06, 0.05, 5):,.2f}  (premium)")
+print(f"5% coupon, 5% YTM:  {bond_price(1000, 0.05, 0.05, 5):,.2f}  (par)")
+print(f"4% coupon, 5% YTM:  {bond_price(1000, 0.04, 0.05, 5):,.2f}  (discount)")
+print(f"Semi-annual version: {bond_price(1000, 0.06, 0.05, 5, freq=2):,.2f}")
+</textarea>
+<div class="box cfa"><p>Fixed Income: price and yield move in opposite directions. When the coupon is above the YTM the bond trades at a premium, and when it's below, at a discount. You checked this rule with <code>if</code> in Lesson 3. Now you can see the prices.</p></div>
+
+<h2>3. Price–yield relationship</h2>
+<textarea class="py">
+def bond_price(face, coupon_rate, ytm, n):
+    return sum((face * coupon_rate + (face if t == n else 0)) / (1 + ytm) ** t
+               for t in range(1, n + 1))
+
+print("YTM     Price")
+for ytm_pct in range(2, 11):
+    ytm = ytm_pct / 100
+    print(f"{ytm:.0%}  {bond_price(1000, 0.06, ytm, 10):>9,.2f}")
+</textarea>
+<p>Look at the price changes: equal yield steps cause <em>bigger</em> price changes when yields are low. That curve is <strong>convexity</strong>.</p>
+
+<h2>4. Yield to maturity from price</h2>
+<p>Just like IRR, YTM has no direct formula, so we search for it. A bond's YTM <em>is</em> its IRR.</p>
+<textarea class="py">
+def bond_price(face, coupon_rate, ytm, n):
+    return sum((face * coupon_rate + (face if t == n else 0)) / (1 + ytm) ** t
+               for t in range(1, n + 1))
+
+def ytm(price, face, coupon_rate, n):
+    low, high = 0.0, 1.0
+    for _ in range(200):
+        mid = (low + high) / 2
+        if bond_price(face, coupon_rate, mid, n) > price:
+            low = mid        # price too high, so the yield must be higher
+        else:
+            high = mid
+    return mid
+
+print(f"YTM: {ytm(950, 1000, 0.05, 10):.4%}")
+</textarea>
+
+<h2>5. Duration: interest-rate risk</h2>
+<div class="formula">Macaulay duration = Σ t × PV(CFₜ) / Price          Modified duration = MacD / (1 + YTM)</div>
+<p>Modified duration estimates the % price change for a 1% change in yield: <code>%ΔP ≈ −ModD × Δy</code>.</p>
+<textarea class="py">
+def duration(face, coupon_rate, ytm, n):
+    flows = [face * coupon_rate] * n
+    flows[-1] += face
+    pvs = [cf / (1 + ytm) ** t for t, cf in enumerate(flows, start=1)]
+    price = sum(pvs)
+    mac = sum(t * pv for t, pv in enumerate(pvs, start=1)) / price
+    mod = mac / (1 + ytm)
+    return price, mac, mod
+
+price, mac, mod = duration(1000, 0.06, 0.05, 5)
+print(f"Price:              {price:,.2f}")
+print(f"Macaulay duration:  {mac:.4f} years")
+print(f"Modified duration:  {mod:.4f}")
+
+dy = 0.01
+estimate = -mod * dy
+print(f"If yields rise 1%, price changes by about {estimate:.2%}")
+</textarea>
+
+<div class="exercise">
+<h3>Exercise: price a bond</h3>
+<p>Price a <strong>10-year, 7% annual-coupon</strong>, $1,000 face bond when the YTM is <strong>8%</strong>. Print <code>Price: $932.90</code>.</p>
+<textarea class="py" data-check="Price: $932.90">
+def bond_price(face, coupon_rate, ytm, n):
+    return sum((face * coupon_rate + (face if t == n else 0)) / (1 + ytm) ** t
+               for t in range(1, n + 1))
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+def bond_price(face, coupon_rate, ytm, n):
+    return sum((face * coupon_rate + (face if t == n else 0)) / (1 + ytm) ** t
+               for t in range(1, n + 1))
+
+print(f"Price: ${bond_price(1000, 0.07, 0.08, 10):,.2f}")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: zero-coupon duration</h3>
+<p>Use the <code>duration</code> function from section 5 on a <strong>5-year zero-coupon</strong> bond (coupon rate 0) at a 4% YTM. Print the Macaulay duration as <code>Macaulay: 5.00</code>. Why does that make sense?</p>
+<textarea class="py" data-check="Macaulay: 5.00">
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+def duration(face, coupon_rate, ytm, n):
+    flows = [face * coupon_rate] * n
+    flows[-1] += face
+    pvs = [cf / (1 + ytm) ** t for t, cf in enumerate(flows, start=1)]
+    price = sum(pvs)
+    mac = sum(t * pv for t, pv in enumerate(pvs, start=1)) / price
+    return price, mac, mac / (1 + ytm)
+
+price, mac, mod = duration(1000, 0.0, 0.04, 5)
+print(f"Macaulay: {mac:.2f}")
+# A zero pays everything at maturity, so its Macaulay duration = its maturity.
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li>A bond is a list of cash flows, and its price is their present value.</li>
+<li>YTM is found by searching, the same way as IRR.</li>
+<li>Macaulay duration is the PV-weighted average time to the cash flows. Modified duration measures price sensitivity.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lists &amp; Dictionaries · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="05-lists-dicts">
+<main>
+<div class="kicker">Lesson 5</div>
+<h1>Lists &amp; Dictionaries</h1>
+<p class="lede">Real finance means many numbers: a series of returns, a portfolio of holdings. Lists and dictionaries let you store and work with them together.</p>
+
+<h2>1. Lists: an ordered series</h2>
+<p>A <strong>list</strong> holds many values in order, inside square brackets:</p>
+<textarea class="py">
+returns = [0.12, -0.05, 0.08, 0.15, -0.02]
+
+print(returns)
+print(returns[0])     # first item (position 0!)
+print(returns[-1])    # last item
+print(returns[1:3])   # items at positions 1 and 2
+print(len(returns))   # how many items
+</textarea>
+<div class="box tip"><p>Positions (called <strong>indexes</strong>) start at <strong>0</strong>. In a list of 5 items the positions are 0–4. <code>returns[-1]</code> is a handy way to get the last one.</p></div>
+
+<h2>2. Built-in helpers</h2>
+<textarea class="py">
+returns = [0.12, -0.05, 0.08, 0.15, -0.02]
+
+print("Sum:", sum(returns))
+print("Best year:", max(returns))
+print("Worst year:", min(returns))
+print("Sorted:", sorted(returns))
+
+mean = sum(returns) / len(returns)
+print(f"Arithmetic mean: {mean:.2%}")
+</textarea>
+
+<h2>3. Looping over a list</h2>
+<p>You can loop over the items directly, without <code>range</code>:</p>
+<textarea class="py">
+returns = [0.12, -0.05, 0.08, 0.15, -0.02]
+
+for r in returns:
+    print(f"{r:+.2%}")
+</textarea>
+<p>Need the position too? Use <code>enumerate</code>:</p>
+<textarea class="py">
+returns = [0.12, -0.05, 0.08, 0.15, -0.02]
+
+for year, r in enumerate(returns, start=2021):
+    print(year, f"{r:.2%}")
+</textarea>
+
+<h2>4. Arithmetic vs geometric mean</h2>
+<div class="formula">Geometric mean = [(1 + R₁)(1 + R₂)…(1 + Rₙ)]^(1/n) − 1</div>
+<div class="box cfa"><p>Quantitative Methods: the geometric mean is the compound growth rate actually earned. It is always ≤ the arithmetic mean, and the gap grows with volatility.</p></div>
+<textarea class="py">
+returns = [0.50, -0.50]   # +50% then -50%
+
+arith = sum(returns) / len(returns)
+
+growth = 1
+for r in returns:
+    growth *= 1 + r
+geo = growth ** (1 / len(returns)) - 1
+
+print(f"Arithmetic mean: {arith:.2%}")
+print(f"Geometric mean:  {geo:.2%}")
+print(f"$100 became ${100 * growth:.2f}")
+</textarea>
+<p>An "average" return of 0% while you lost a quarter of your money. That's why the geometric mean matters.</p>
+
+<h2>5. Changing lists</h2>
+<textarea class="py">
+prices = [100, 102]
+prices.append(105)        # add to the end
+print(prices)
+
+prices[0] = 99            # replace an item
+print(prices)
+
+# Turn prices into returns
+returns = []
+for i in range(1, len(prices)):
+    returns.append(prices[i] / prices[i - 1] - 1)
+print([round(r, 4) for r in returns])
+</textarea>
+<p>The last line is a <strong>list comprehension</strong>: a one-line loop that builds a new list. <code>[round(r, 4) for r in returns]</code> means "round each r in returns".</p>
+
+<h2>6. Dictionaries: look things up by name</h2>
+<p>A <strong>dictionary</strong> stores <em>key → value</em> pairs in curly braces. It's perfect for portfolios:</p>
+<textarea class="py">
+holdings = {"AAPL": 50, "MSFT": 30, "JNJ": 40}     # shares
+prices = {"AAPL": 190.0, "MSFT": 410.0, "JNJ": 155.0}
+
+print(holdings["MSFT"])        # look up by key
+holdings["KO"] = 100           # add a new holding
+prices["KO"] = 62.0
+
+total = 0
+for ticker in holdings:
+    value = holdings[ticker] * prices[ticker]
+    total += value
+    print(f"{ticker:5} ${value:>10,.2f}")
+print(f"Total ${total:>10,.2f}")
+</textarea>
+
+<h2>7. Portfolio weights and expected return</h2>
+<div class="formula">E(Rp) = Σ wᵢ × E(Rᵢ)</div>
+<textarea class="py">
+values = {"Equities": 60000, "Bonds": 30000, "Cash": 10000}
+exp_returns = {"Equities": 0.08, "Bonds": 0.04, "Cash": 0.02}
+
+total = sum(values.values())
+exp_rp = 0
+for asset, value in values.items():
+    w = value / total
+    exp_rp += w * exp_returns[asset]
+    print(f"{asset:9} weight {w:.0%}")
+
+print(f"Expected portfolio return: {exp_rp:.2%}")
+</textarea>
+<p><code>.values()</code> gives all the values, <code>.keys()</code> all the keys, and <code>.items()</code> gives (key, value) pairs.</p>
+
+<div class="exercise">
+<h3>Exercise: geometric mean return</h3>
+<p>A fund returned <strong>10%, −5%, 20%</strong> over three years. Print the arithmetic and geometric means as:<br><code>Arithmetic: 8.33%</code><br><code>Geometric: 7.84%</code></p>
+<textarea class="py" data-check="Arithmetic: 8.33%|Geometric: 7.84%">
+returns = [0.10, -0.05, 0.20]
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+returns = [0.10, -0.05, 0.20]
+arith = sum(returns) / len(returns)
+growth = 1
+for r in returns:
+    growth *= 1 + r
+geo = growth ** (1 / len(returns)) - 1
+print(f"Arithmetic: {arith:.2%}")
+print(f"Geometric: {geo:.2%}")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: portfolio expected return</h3>
+<p>Weights: Stock A 40%, Stock B 35%, Stock C 25%. Expected returns: A 9%, B 12%, C 6%. Use two dictionaries and print <code>E(Rp): 9.30%</code>.</p>
+<textarea class="py" data-check="E(Rp): 9.30%">
+weights = {"A": 0.40, "B": 0.35, "C": 0.25}
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+weights = {"A": 0.40, "B": 0.35, "C": 0.25}
+exp_returns = {"A": 0.09, "B": 0.12, "C": 0.06}
+exp_rp = 0
+for stock in weights:
+    exp_rp += weights[stock] * exp_returns[stock]
+print(f"E(Rp): {exp_rp:.2%}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li>Lists <code>[a, b, c]</code> are ordered and indexed from 0. Use <code>len</code>, <code>sum</code>, <code>max</code>, <code>min</code> and <code>append</code>.</li>
+<li>Loop with <code>for x in my_list</code>, or <code>enumerate</code> when you need the position too.</li>
+<li>Dictionaries <code>{"key": value}</code> look values up by name. Loop with <code>.items()</code>.</li>
+<li>Geometric mean ≤ arithmetic mean.</li>
+</ul>
+</main>
+</body>
+</html>

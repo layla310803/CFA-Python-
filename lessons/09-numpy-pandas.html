@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NumPy &amp; pandas · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="09-numpy-pandas">
+<main>
+<div class="kicker">Lesson 9</div>
+<h1>NumPy &amp; pandas</h1>
+<p class="lede">Professionals rarely write loops for this kind of work. They use two libraries: <strong>NumPy</strong> for fast math on whole arrays, and <strong>pandas</strong> for tables of data, like Excel inside Python.</p>
+<div class="box tip"><p>The first time you run an example on this page, the browser downloads NumPy and pandas. That can take 10–20 seconds, and later runs are fast.</p></div>
+
+<h2>1. NumPy arrays: math on everything at once</h2>
+<textarea class="py">
+import numpy as np
+
+prices = np.array([100, 102, 99, 105, 107, 104])
+
+returns = prices[1:] / prices[:-1] - 1     # no loop needed!
+print("Returns:", np.round(returns, 4))
+print(f"Mean:    {returns.mean():.4%}")
+print(f"Std dev: {returns.std(ddof=1):.4%}")   # ddof=1 -> sample (n - 1)
+print(f"Max:     {returns.max():.4%}")
+</textarea>
+<div class="box warn"><p>NumPy's <code>.std()</code> uses the <em>population</em> formula by default. Pass <code>ddof=1</code> for the sample standard deviation. pandas does the opposite and uses the sample formula by default.</p></div>
+<p>Operations apply to every element: <code>prices * 2</code> doubles every price, and <code>(1 + returns).prod()</code> multiplies them all together.</p>
+<textarea class="py">
+import numpy as np
+
+returns = np.array([0.10, -0.05, 0.20])
+weights = np.array([0.5, 0.3, 0.2])
+
+print("Growth of $1:", (1 + returns).prod())
+print("Weighted return (dot product):", weights @ returns)
+</textarea>
+
+<h2>2. Matrix math: portfolio variance with many assets</h2>
+<div class="formula">σp² = wᵀ Σ w     (Σ = covariance matrix)</div>
+<textarea class="py">
+import numpy as np
+
+w = np.array([0.5, 0.3, 0.2])
+sd = np.array([0.18, 0.10, 0.25])
+corr = np.array([[1.0, 0.3, 0.6],
+                 [0.3, 1.0, 0.1],
+                 [0.6, 0.1, 1.0]])
+
+cov = np.outer(sd, sd) * corr      # covariance matrix
+port_var = w @ cov @ w
+print(f"Portfolio SD: {np.sqrt(port_var):.2%}")
+</textarea>
+<p>The same formula you used for two assets in Lesson 8 now works for 3 assets or 3,000.</p>
+
+<h2>3. pandas DataFrames: tables with labels</h2>
+<textarea class="py">
+import pandas as pd
+
+prices = pd.DataFrame({
+    "Date": pd.date_range("2024-01-31", periods=6, freq="ME"),
+    "STOCK": [50.0, 52.5, 51.0, 54.0, 55.5, 53.0],
+    "INDEX": [4000, 4080, 4020, 4150, 4210, 4170],
+}).set_index("Date")
+
+print(prices)
+print()
+print(prices.describe().round(2))
+</textarea>
+<p><code>pd.date_range(..., freq="ME")</code> makes month-end dates. In real work you'd load data with <code>pd.read_csv("prices.csv")</code> or <code>pd.read_excel(...)</code>.</p>
+
+<h2>4. Returns, cumulative growth, correlation</h2>
+<textarea class="py">
+import pandas as pd
+
+prices = pd.DataFrame({
+    "STOCK": [50.0, 52.5, 51.0, 54.0, 55.5, 53.0],
+    "INDEX": [4000, 4080, 4020, 4150, 4210, 4170],
+}, index=pd.date_range("2024-01-31", periods=6, freq="ME"))
+
+returns = prices.pct_change().dropna()      # simple returns, drop the first blank row
+print(returns.round(4))
+
+growth = (1 + returns).cumprod()            # growth of $1
+print("\nGrowth of $1:\n", growth.round(4))
+
+print("\nMean monthly returns:\n", returns.mean().round(4))
+print("\nCorrelation:\n", returns.corr().round(3))
+</textarea>
+
+<h2>5. Beta from a regression</h2>
+<div class="formula">β = Cov(Rᵢ, Rₘ) / Var(Rₘ)</div>
+<textarea class="py">
+import pandas as pd
+
+prices = pd.DataFrame({
+    "STOCK": [50.0, 52.5, 51.0, 54.0, 55.5, 53.0],
+    "INDEX": [4000, 4080, 4020, 4150, 4210, 4170],
+})
+r = prices.pct_change().dropna()
+
+beta = r["STOCK"].cov(r["INDEX"]) / r["INDEX"].var()
+print(f"Beta: {beta:.2f}")
+</textarea>
+<div class="box cfa"><p>Portfolio Management (CAPM): beta measures systematic risk. A beta above 1 means the stock tends to move more than the market. You'd normally estimate it with at least 36–60 monthly returns. We use 5 here only to keep the example small.</p></div>
+
+<h2>6. Filtering and new columns</h2>
+<textarea class="py">
+import pandas as pd
+
+df = pd.DataFrame({
+    "Ticker": ["AAA", "BBB", "CCC", "DDD", "EEE"],
+    "Price": [45.0, 120.0, 18.5, 75.0, 230.0],
+    "EPS": [3.0, 4.0, 2.5, 6.0, 5.75],
+    "Sector": ["Tech", "Tech", "Energy", "Health", "Tech"],
+})
+
+df["PE"] = df["Price"] / df["EPS"]        # new column
+print(df.round(2))
+
+print("\nLow P/E stocks:")
+print(df[df["PE"] < 15])
+
+print("\nAverage P/E by sector:")
+print(df.groupby("Sector")["PE"].mean().round(2))
+</textarea>
+
+<div class="exercise">
+<h3>Exercise: annual return from prices</h3>
+<p>Using pandas, compute monthly returns from the prices below. Then print the <strong>total compounded return</strong> over the whole period as <code>Total return: 8.00%</code>. <em>Hint:</em> <code>(1 + returns).prod() - 1</code>, or just last price ÷ first price − 1.</p>
+<textarea class="py" data-check="Total return: 8.00%">
+import pandas as pd
+
+prices = pd.Series([100.0, 103.0, 98.0, 104.0, 108.0])
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+import pandas as pd
+
+prices = pd.Series([100.0, 103.0, 98.0, 104.0, 108.0])
+returns = prices.pct_change().dropna()
+total = (1 + returns).prod() - 1
+print(f"Total return: {total:.2%}")
+</textarea>
+</details>
+</div>
+
+<h2>Summary</h2>
+<ul>
+<li><code>import numpy as np</code> gives you arrays and math without loops. <code>@</code> is matrix multiplication.</li>
+<li><code>import pandas as pd</code> gives you DataFrames: labelled tables with built-in finance helpers.</li>
+<li><code>pct_change</code>, <code>cumprod</code>, <code>mean</code>, <code>std</code>, <code>corr</code> and <code>cov</code> do most return analysis in one line each.</li>
+</ul>
+</main>
+</body>
+</html>

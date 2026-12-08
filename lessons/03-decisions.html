@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Making Decisions · Python for CFA</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/app.js" defer></script>
+</head>
+<body data-lesson="03-decisions">
+<main>
+<div class="kicker">Lesson 3</div>
+<h1>Making Decisions</h1>
+<p class="lede">Programs become useful when they can choose what to do. You'll learn <code>if</code>, <code>elif</code> and <code>else</code> using the NPV rule, margin calls and credit ratings.</p>
+
+<h2>1. Comparisons give True or False</h2>
+<textarea class="py">
+npv = 250.75
+print(npv > 0)      # True
+print(npv == 0)     # False
+print(npv != 0)     # True
+</textarea>
+<table>
+<tr><th>Symbol</th><th>Meaning</th></tr>
+<tr><td><code>==</code></td><td>equal to (two equals signs!)</td></tr>
+<tr><td><code>!=</code></td><td>not equal to</td></tr>
+<tr><td><code>&gt;</code> &nbsp;<code>&lt;</code></td><td>greater than / less than</td></tr>
+<tr><td><code>&gt;=</code> &nbsp;<code>&lt;=</code></td><td>greater or equal / less or equal</td></tr>
+</table>
+<div class="box warn"><p><code>=</code> <strong>stores</strong> a value. <code>==</code> <strong>compares</strong> two values. Mixing them up is very common.</p></div>
+
+<h2>2. if / else: the NPV decision rule</h2>
+<div class="box cfa"><p>Corporate Issuers: accept a project if NPV &gt; 0 and reject it if NPV &lt; 0.</p></div>
+<textarea class="py">
+npv = -1200
+
+if npv > 0:
+    print("Accept the project: it adds value.")
+else:
+    print("Reject the project.")
+print("Analysis complete.")
+</textarea>
+<p>Notice two things:</p>
+<ul>
+<li>The <code>if</code> line ends with a <strong>colon</strong> <code>:</code></li>
+<li>The lines that belong to it are <strong>indented by 4 spaces</strong>. Indentation is how Python knows what's "inside" the <code>if</code>. The last <code>print</code> isn't indented, so it always runs.</li>
+</ul>
+<p>Change <code>npv</code> to a positive number and run it again.</p>
+
+<h2>3. elif: more than two choices</h2>
+<p>Python checks each condition from top to bottom and runs <strong>only the first one that's true</strong>.</p>
+<textarea class="py">
+pe_ratio = 32
+
+if pe_ratio < 0:
+    print("Negative earnings: P/E not meaningful")
+elif pe_ratio < 15:
+    print("Low P/E: possibly undervalued (or a value trap)")
+elif pe_ratio < 25:
+    print("Moderate P/E")
+else:
+    print("High P/E: the market expects strong growth")
+</textarea>
+
+<h2>4. Combining conditions: and, or, not</h2>
+<textarea class="py">
+rating = "BBB"
+duration = 4.2
+
+investment_grade = rating in ["AAA", "AA", "A", "BBB"]
+print("Investment grade?", investment_grade)
+
+if investment_grade and duration < 5:
+    print("Eligible for the short-duration IG fund")
+elif investment_grade or duration < 2:
+    print("Eligible for the core fund")
+else:
+    print("Not eligible")
+</textarea>
+<p><code>in</code> checks whether a value is in a list. You'll learn lists properly in Lesson 5.</p>
+
+<h2>5. A worked example: margin call</h2>
+<div class="box cfa"><p>Equity Investments (margin transactions): if equity ÷ position value falls below the maintenance margin, you get a margin call. The trigger price is P₀ × (1 − initial margin) / (1 − maintenance margin).</p></div>
+<textarea class="py">
+purchase_price = 40.0
+shares = 500
+initial_margin = 0.50
+maintenance_margin = 0.25
+
+loan = purchase_price * shares * (1 - initial_margin)
+current_price = 28.0
+
+position_value = current_price * shares
+equity = position_value - loan
+margin = equity / position_value
+
+trigger = purchase_price * (1 - initial_margin) / (1 - maintenance_margin)
+print(f"Margin call price: ${trigger:.2f}")
+print(f"Current margin: {margin:.2%}")
+
+if margin < maintenance_margin:
+    print("MARGIN CALL!")
+else:
+    print("No margin call.")
+</textarea>
+<p>Try <code>current_price = 25.0</code>.</p>
+
+<div class="exercise">
+<h3>Exercise: is the bond at a premium, par or discount?</h3>
+<p>Compare a bond's coupon rate with its yield to maturity (YTM):</p>
+<ul>
+<li>coupon &gt; YTM → print <code>Premium</code></li>
+<li>coupon == YTM → print <code>Par</code></li>
+<li>coupon &lt; YTM → print <code>Discount</code></li>
+</ul>
+<p>Use <code>coupon_rate = 0.04</code> and <code>ytm = 0.055</code>.</p>
+<textarea class="py" data-check="Discount">
+coupon_rate = 0.04
+ytm = 0.055
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+coupon_rate = 0.04
+ytm = 0.055
+
+if coupon_rate > ytm:
+    print("Premium")
+elif coupon_rate == ytm:
+    print("Par")
+else:
+    print("Discount")
+</textarea>
+</details>
+</div>
+
+<div class="exercise">
+<h3>Exercise: Sharpe ratio verdict</h3>
+<p>A fund returned 12%, the risk-free rate is 3%, and the standard deviation is 15%. Calculate the Sharpe ratio <code>(Rp − Rf) / σp</code> and print it as <code>Sharpe: 0.60</code>. Then print <code>Good</code> if it is at least 0.5, otherwise <code>Weak</code>.</p>
+<textarea class="py" data-check="Sharpe: 0.60|Good">
+rp = 0.12
+rf = 0.03
+sd = 0.15
+
+</textarea>
+<details><summary>Show solution</summary>
+<textarea class="py">
+rp = 0.12
+rf = 0.03
+sd = 0.15
+sharpe = (rp - rf) / sd
+print(f"Sharpe: {sharpe:.2f}")
+if sharpe >= 0.5:
+    print("Good")
+else:
+    print("Weak")
+</textarea>
+</details>
+</div>
+<div class="box warn"><p>Careful comparing decimals with <code>==</code>. Computers store <code>0.1 + 0.2</code> as <code>0.30000000000000004</code>. Run <code>print(0.1 + 0.2 == 0.3)</code> to see it. For money, compare rounded values: <code>round(a, 2) == round(b, 2)</code>.</p></div>
+
+<h2>Summary</h2>
+<ul>
+<li>Comparisons (<code>&gt; &lt; == !=</code>) give <code>True</code> or <code>False</code>.</li>
+<li><code>if</code>, <code>elif</code> and <code>else</code> lines end with <code>:</code> and the code inside them is indented by 4 spaces.</li>
+<li>Combine conditions with <code>and</code>, <code>or</code> and <code>not</code>.</li>
+</ul>
+</main>
+</body>
+</html>
