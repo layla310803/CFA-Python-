@@ -173,18 +173,24 @@ function setupTocToggle(layout) {
   const btn = document.createElement("button");
   btn.className = "toc-toggle"; btn.type = "button";
   document.querySelector("header.site .right").prepend(btn);
+  // Wide screens remember the choice; on narrower screens the panel is a
+  // slide-over, so it always starts closed.
+  const narrow = window.matchMedia("(max-width: 1240px)");
   let saved = null;
   try { saved = localStorage.getItem(TOC_KEY); } catch {}
-  // Default: shown on wide screens, hidden on phones.
-  let hidden = saved ? saved === "hidden" : window.matchMedia("(max-width: 860px)").matches;
+  let hidden = narrow.matches ? true : saved === "hidden";
   const paint = () => {
     layout.classList.toggle("toc-hidden", hidden);
     btn.textContent = hidden ? "Show contents" : "Hide contents";
     btn.setAttribute("aria-expanded", String(!hidden));
   };
+  // On narrower screens, a click on the lesson closes the slide-over.
+  layout.querySelector("main").addEventListener("click", () => {
+    if (narrow.matches && !hidden) { hidden = true; paint(); }
+  });
   btn.addEventListener("click", () => {
     hidden = !hidden;
-    try { localStorage.setItem(TOC_KEY, hidden ? "hidden" : "shown"); } catch {}
+    if (!narrow.matches) try { localStorage.setItem(TOC_KEY, hidden ? "hidden" : "shown"); } catch {}
     paint();
   });
   paint();
