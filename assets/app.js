@@ -159,8 +159,34 @@ function header(prefix) {
   h.className = "site";
   h.innerHTML = `<div class="inner">
     <a class="brand" href="${prefix}index.html">Python <span>for CFA</span></a>
-    <span class="progress">${done} / ${LESSONS.length} lessons complete</span></div>`;
+    <div class="right">
+      <span class="progress">${done} / ${LESSONS.length} lessons complete</span>
+      <button class="theme-toggle" type="button"></button>
+    </div></div>`;
   document.body.prepend(h);
+  setupThemeToggle(h.querySelector(".theme-toggle"));
+}
+
+// ---------- dark mode ----------
+const THEME_KEY = "pycfa-theme";
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+function currentTheme() {
+  return document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light");
+}
+function setupThemeToggle(btn) {
+  const paint = () => {
+    const dark = currentTheme() === "dark";
+    btn.textContent = dark ? "☀️ Light" : "🌙 Dark";
+    btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+  };
+  btn.addEventListener("click", () => {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+    paint();
+  });
+  systemDark.addEventListener("change", paint);   // follow the device until the visitor chooses
+  paint();
 }
 
 function lessonPage(slug) {
