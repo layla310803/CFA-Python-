@@ -57,12 +57,12 @@ function cleanTraceback(msg) {
 async function runCode(code, outEl, statusEl) {
   outEl.textContent = "";
   outEl.classList.add("show");
-  statusEl.textContent = "Starting Python (first run takes a few seconds)…";
+  statusEl.textContent = "Loading Python (the first run takes a few seconds)";
   let out = "";
   const write = s => { out += s + "\n"; outEl.textContent = out; };
   try {
     const py = await loadPython();
-    statusEl.textContent = "Running…";
+    statusEl.textContent = "Running";
     py.setStdout({ batched: write });
     py.setStderr({ batched: write });
     py.setStdin({ stdin: () => {
@@ -70,22 +70,22 @@ async function runCode(code, outEl, statusEl) {
       return v === null ? "" : v;
     }});
     if (/import\s+(numpy|pandas)|from\s+(numpy|pandas)/.test(code)) {
-      statusEl.textContent = "Loading numpy / pandas…";
+      statusEl.textContent = "Loading numpy and pandas";
       await py.loadPackagesFromImports(code);
-      statusEl.textContent = "Running…";
+      statusEl.textContent = "Running";
     }
     const globals = py.globals.get("dict")();
     await py.runPythonAsync(code, { globals });
     globals.destroy();
-    if (!out) outEl.textContent = "(no output; did you forget print()?)";
-    statusEl.textContent = "Done ✓";
+    if (!out) outEl.textContent = "(no output: nothing was printed)";
+    statusEl.textContent = "Finished";
     return { ok: true, out };
   } catch (e) {
     const span = document.createElement("span");
     span.className = "err";
     span.textContent = cleanTraceback(String(e.message || e));
     outEl.appendChild(span);
-    statusEl.textContent = "Error: read the last line for the cause";
+    statusEl.textContent = "Error. The last line says what went wrong.";
     return { ok: false, out };
   }
 }
@@ -104,11 +104,11 @@ function buildRunner(ta) {
   const bar = document.createElement("div");
   bar.className = "bar";
   const run = document.createElement("button");
-  run.className = "run"; run.textContent = "▶ Run";
+  run.className = "run"; run.textContent = "Run";
   const reset = document.createElement("button");
   reset.className = "reset"; reset.textContent = "Reset";
   const status = document.createElement("span");
-  status.className = "status"; status.textContent = "Edit the code, then press Run (or Ctrl+Enter)";
+  status.className = "status"; status.textContent = "Ctrl+Enter also runs";
   bar.append(run, reset, status);
 
   const out = document.createElement("pre");
@@ -128,19 +128,19 @@ function buildRunner(ta) {
       const missing = checks.filter(c => !res.out.includes(c));
       if (res.ok && missing.length === 0) {
         verdict.className = "verdict ok";
-        verdict.textContent = "✅ Correct! Nice work.";
+        verdict.textContent = "Correct.";
       } else {
         verdict.className = "verdict no";
         verdict.textContent = res.ok
-          ? `Not quite yet: the output should contain “${missing[0]}”. Keep going!`
-          : "Fix the error first, then run again.";
+          ? `Not yet. The output should include “${missing[0]}”.`
+          : "There is an error to fix first.";
       }
     }
   };
   run.addEventListener("click", go);
   reset.addEventListener("click", () => {
     ta.value = original; out.classList.remove("show"); verdict.className = "verdict";
-    status.textContent = "Reset to the original code";
+    status.textContent = "Code reset";
   });
   ta.addEventListener("keydown", e => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); return; }
@@ -158,9 +158,9 @@ function header(prefix) {
   const h = document.createElement("header");
   h.className = "site";
   h.innerHTML = `<div class="inner">
-    <a class="brand" href="${prefix}index.html">Python <span>for CFA</span></a>
+    <a class="brand" href="${prefix}index.html">Python for CFA Candidates</a>
     <div class="right">
-      <span class="progress">${done} / ${LESSONS.length} lessons complete</span>
+      <span class="progress">${done} of ${LESSONS.length} completed</span>
       <button class="theme-toggle" type="button"></button>
     </div></div>`;
   document.body.prepend(h);
@@ -176,7 +176,7 @@ function currentTheme() {
 function setupThemeToggle(btn) {
   const paint = () => {
     const dark = currentTheme() === "dark";
-    btn.textContent = dark ? "☀️ Light" : "🌙 Dark";
+    btn.textContent = dark ? "Light" : "Dark";
     btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
   };
   btn.addEventListener("click", () => {
@@ -211,7 +211,7 @@ function lessonPage(slug) {
   btn.className = "complete";
   const paint = () => {
     btn.classList.toggle("is-done", isDone(slug));
-    btn.textContent = isDone(slug) ? "✓ Lesson complete" : "Mark lesson complete";
+    btn.textContent = isDone(slug) ? "Completed (undo)" : "Mark as complete";
   };
   paint();
   btn.addEventListener("click", () => { toggleDone(slug); paint(); location.reload(); });
@@ -219,16 +219,23 @@ function lessonPage(slug) {
   pager.append(btn);
   pager.insertAdjacentHTML("beforeend", next);
   main.append(pager);
+  main.querySelectorAll(".exercise > h3").forEach((h, k) => {
+    let title = h.textContent.replace(/^(Exercise|Final challenge):\s*/, "");
+    title = title.charAt(0).toUpperCase() + title.slice(1);
+    h.innerHTML = `<span class="ex-num">Exercise ${i + 1}.${k + 1}</span> ${title}`;
+  });
   header("../");
   document.title = `${i + 1}. ${LESSONS[i].title} · Python for CFA`;
 }
 
 function homePage() {
   header("");
-  const cards = document.querySelector(".cards");
-  cards.innerHTML = LESSONS.map((l, j) => `
-    <a class="card ${isDone(l.slug) ? "done" : ""}" href="lessons/${l.slug}.html">
-      <div class="num">Lesson ${j + 1}</div><h3>${l.title}</h3><p>${l.blurb}</p></a>`).join("");
+  const list = document.querySelector(".contents");
+  list.innerHTML = LESSONS.map((l, j) => `
+    <li class="${isDone(l.slug) ? "done" : ""}">
+      <span class="n">${j + 1}</span>
+      <div><a href="lessons/${l.slug}.html">${l.title}</a><p>${l.blurb}</p></div>
+    </li>`).join("");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

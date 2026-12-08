@@ -1,6 +1,6 @@
 # Python for CFA Candidates
 
-A free, beginner-friendly course that teaches Python from absolute zero using the finance you study for the CFA exams. Every code example runs **in your browser** (via [Pyodide](https://pyodide.org)), so there's nothing to install. Exercises check your answers automatically, and your progress is saved in your browser.
+An introduction to Python for CFA candidates with no programming background. The examples are built on curriculum formulas and run in the browser through [Pyodide](https://pyodide.org), so nothing needs to be installed. Exercises check their own output, and progress is stored in the browser.
 
 **Live site:** https://layla310803.github.io/CFA-Python-/
 
@@ -21,7 +21,7 @@ A free, beginner-friendly course that teaches Python from absolute zero using th
 
 ## Run locally
 
-It's a plain static site with no build step:
+Plain static files, no build step:
 
 ```bash
 python3 -m http.server 8000

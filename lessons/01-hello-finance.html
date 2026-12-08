@@ -15,10 +15,10 @@
 <p class="lede">Your first lines of Python: showing output, storing numbers in variables, and formatting money and percentages.</p>
 
 <h2>What is a program?</h2>
-<p>A program is a list of instructions. Python reads them <strong>from top to bottom, one line at a time</strong>. That's the single most important idea in programming. If you can follow a calculation on paper step by step, you can write it in Python.</p>
+<p>A program is a list of instructions. Python reads them from top to bottom, one line at a time. If you can follow a calculation on paper step by step, you can write it in Python.</p>
 
 <h2>1. Printing</h2>
-<p><code>print()</code> shows something on the screen. Press <strong>▶ Run</strong>:</p>
+<p><code>print()</code> shows something on the screen. Press <strong>Run</strong>:</p>
 <textarea class="py">
 print("Hello, CFA candidate!")
 print(2 + 3)
@@ -43,8 +43,8 @@ print(position_value)
 <tr><td><code>float</code></td><td><code>189.50</code>, <code>0.07</code></td><td>Decimals: prices, rates</td></tr>
 <tr><td><code>bool</code></td><td><code>True</code>, <code>False</code></td><td>Yes/no answers</td></tr>
 </table>
-<div class="box tip"><p><strong>Naming rules:</strong> use lowercase words joined by underscores (<code>position_value</code>), no spaces, and don't start with a number. Good names make your code read like a sentence.</p></div>
-<div class="box warn"><p><strong>Rates are decimals.</strong> Write 7% as <code>0.07</code>, not <code>7</code>. This is the #1 beginner bug in finance code.</p></div>
+<div class="box tip"><p>Variable names use lowercase words joined by underscores (<code>position_value</code>). They cannot contain spaces or start with a digit.</p></div>
+<div class="box warn"><p>Rates are written as decimals: 7% is <code>0.07</code>, not <code>7</code>. Forgetting this is a common source of wrong answers.</p></div>
 
 <h2>3. Comments</h2>
 <p>Anything after <code>#</code> is a <strong>comment</strong>. Python ignores it, so it's a note for humans.</p>
@@ -83,7 +83,7 @@ print(f"After a 10% gain you'd have ${amount * 1.10:,.2f}")
 </textarea>
 
 <h2>6. Reading errors</h2>
-<p>Errors are normal, even for professionals. Read the <strong>last line</strong> first: it says what went wrong. Run this broken code:</p>
+<p>When something goes wrong, Python prints an error. Read the last line first; it names the problem. This code has a misspelling:</p>
 <textarea class="py">
 price = 50
 print(prcie)
