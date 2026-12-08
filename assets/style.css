@@ -60,7 +60,15 @@ button.theme-toggle:hover { color: var(--ink); }
 
 /* Lesson layout */
 .layout { max-width: 1040px; margin: 0 auto; padding: 40px 24px 96px; display: grid; grid-template-columns: 210px 1fr; gap: 56px; }
-@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } nav.toc { display: none; } }
+@media (max-width: 860px) { .layout { grid-template-columns: 1fr; gap: 28px; } nav.toc { position: static; border-bottom: 1px solid var(--line); padding-bottom: 16px; } }
+.layout.toc-hidden { grid-template-columns: 1fr; }
+.layout.toc-hidden nav.toc { display: none; }
+.layout.toc-hidden main { margin: 0 auto; }
+button.toc-toggle {
+  font: 14px var(--sans); color: var(--muted); background: none; border: 0; padding: 0;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+button.toc-toggle:hover { color: var(--ink); }
 nav.toc { position: sticky; top: 24px; align-self: start; font: 14px/1.45 var(--sans); }
 nav.toc ol { list-style: none; padding: 0; margin: 0; counter-reset: toc; }
 nav.toc li { margin: 0 0 8px; }

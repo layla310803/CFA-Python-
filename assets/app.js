@@ -167,6 +167,29 @@ function header(prefix) {
   setupThemeToggle(h.querySelector(".theme-toggle"));
 }
 
+// ---------- collapsible contents panel ----------
+const TOC_KEY = "pycfa-toc";
+function setupTocToggle(layout) {
+  const btn = document.createElement("button");
+  btn.className = "toc-toggle"; btn.type = "button";
+  document.querySelector("header.site .right").prepend(btn);
+  let saved = null;
+  try { saved = localStorage.getItem(TOC_KEY); } catch {}
+  // Default: shown on wide screens, hidden on phones.
+  let hidden = saved ? saved === "hidden" : window.matchMedia("(max-width: 860px)").matches;
+  const paint = () => {
+    layout.classList.toggle("toc-hidden", hidden);
+    btn.textContent = hidden ? "Show contents" : "Hide contents";
+    btn.setAttribute("aria-expanded", String(!hidden));
+  };
+  btn.addEventListener("click", () => {
+    hidden = !hidden;
+    try { localStorage.setItem(TOC_KEY, hidden ? "hidden" : "shown"); } catch {}
+    paint();
+  });
+  paint();
+}
+
 // ---------- dark mode ----------
 const THEME_KEY = "pycfa-theme";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -225,6 +248,7 @@ function lessonPage(slug) {
     h.innerHTML = `<span class="ex-num">Exercise ${i + 1}.${k + 1}</span> ${title}`;
   });
   header("../");
+  setupTocToggle(layout);
   document.title = `${i + 1}. ${LESSONS[i].title} · Python for CFA`;
 }
 
