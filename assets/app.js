@@ -175,7 +175,7 @@ function setupTocToggle(layout) {
   document.querySelector("header.site .right").prepend(btn);
   // Wide screens remember the choice; on narrower screens the panel is a
   // slide-over, so it always starts closed.
-  const narrow = window.matchMedia("(max-width: 1240px)");
+  const narrow = window.matchMedia("(max-width: 1560px)");
   let saved = null;
   try { saved = localStorage.getItem(TOC_KEY); } catch {}
   let hidden = narrow.matches ? true : saved === "hidden";
